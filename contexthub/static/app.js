@@ -321,12 +321,15 @@ async function loadPackages() {
       const heading = node("h3");
       const footer = node("div", "card-bottom");
       const author = node("span", "card-author");
-      const username = typeof pack.author === "object" ? pack.author.username : pack.author;
+      const username = (typeof pack.author === "object" ? pack.author?.username : pack.author) || "未知作者";
       const symbol = node("span", "card-icon");
       symbol.append(uiIcon("chat"));
       const title = action(pack.title || "未命名对话包", "card-title", () => perform(() => loadPackage(pack.id)));
+      title.setAttribute("aria-label", `${title.textContent}，作者 ${username}`);
       heading.append(title, node("span", `visibility-badge${pack.visibility === "private" ? " private" : ""}`, pack.visibility === "private" ? "私有" : "公开"));
-      author.append(node("span", "author-avatar", (username || "?").slice(0, 1).toUpperCase()), node("span", "", username || "未知作者"));
+      const avatar = node("span", "author-avatar", Array.from(username)[0].toUpperCase());
+      avatar.setAttribute("aria-hidden", "true");
+      author.append(avatar, node("span", "author-name", username));
       footer.append(author, node("span", "", `${pack.conversation_count ?? "—"} 段对话`));
       if (pack.version_count) footer.append(node("span", "", `${pack.version_count} 个版本`));
       footer.append(node("span", "", formatDate(pack.created_at)), platformBadges(pack.platforms));

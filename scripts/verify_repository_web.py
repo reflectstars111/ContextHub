@@ -126,7 +126,10 @@ def main():
             assert api(page, url, f'/api/packages/{ident}')['code_checkpoint']['commit'] == 'c' * 40
 
             page.locator('#reader-back').click()
-            expect(page.locator('#package-grid')).to_contain_text('repositoryalice /')
+            card = page.locator('#package-grid .package-card')
+            expect(card.locator('.author-name')).to_have_text('repositoryalice')
+            expect(card.locator('.card-title')).to_have_text('没有代码关联的新候选')
+            expect(card.get_by_role('button', name='没有代码关联的新候选，作者 repositoryalice', exact=True)).to_be_visible()
             page.screenshot(path=str(artifacts / 'repository-list.png'), full_page=True)
             assert not page.evaluate('window.contextHubInjected'), 'Imported content executed'
             context.close()
