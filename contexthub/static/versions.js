@@ -22,7 +22,7 @@ function readerLocationURL() {
   const tab = Object.keys(READER_TABS).find((name) => READER_TABS[name] === $("reader-view").dataset.repositoryTab) || "conversation";
   if (tab !== "conversation") url.searchParams.set("tab", tab);
   const conversation = currentConversation();
-  if (conversation) {
+  if (conversation && !isPrompt(data)) {
     url.searchParams.set("conversation", conversation.id);
     if (state.turnKey !== null) url.searchParams.set("turn", state.turnKey);
     if (state.turnPage > 0) url.searchParams.set("page", String(state.turnPage + 1));
@@ -71,7 +71,7 @@ async function applyReaderLocation(parameters) {
     if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(page) && page <= pages && (!params.has("turn") || selected)) state.turnPage = page - 1;
     else warnings.push("链接指定的消息页不存在，已显示本轮第一页。");
   }
-  renderConversationTabs(); renderConversation();
+  if (!isPrompt(data)) { renderConversationTabs(); renderConversation(); }
   const tab = params.has("tab") ? params.get("tab") : "conversation";
   if (!Object.hasOwn(READER_TABS, tab) || !setRepositorySection(READER_TABS[tab])) {
     setRepositorySection(READER_TABS.conversation);
@@ -87,9 +87,6 @@ function updateVersionURL(data, replace = false) {
   if (state.mode !== "hub" || !data.id) return;
   const url = versionURL(data.id, data.version && data.version.id);
   if (url.href !== window.location.href) window.history[replace ? "replaceState" : "pushState"](null, "", url);
-}
-function clearVersionURL() {
-  if (state.mode === "hub" && window.location.search) window.history.pushState(null, "", window.location.pathname);
 }
 function leaveDraft() {
   if (!isDraft()) return true;
@@ -133,6 +130,7 @@ function renderVersionWorkspace(data) {
   $("compare-versions").disabled = draft;
   $("fork-package").hidden = draft;
   $("edit-package").hidden = draft || !versionOwner(data) || version.id !== data.head_version_id;
+  $("restore-prompt").hidden = draft || !versionOwner(data) || !isPrompt(data) || version.id === data.head_version_id;
   $("draft-panel").hidden = !draft;
   $("download-package").disabled = draft;
   $("delete-package").hidden = draft || !versionOwner(data);
@@ -174,11 +172,23 @@ async function loadVersions(data) {
   $("compare-from").value = previous ? previous.id : (versionState.versions.at(-1) || {}).id || "";
   $("compare-versions").disabled = versionState.versions.length < 2;
 }
-async function startDraft() {
+async function startDraft(restore = null) {
   if (!state.reader || !versionOwner() || !requireSavedEditor()) return;
-  const loaded = await loadDraftForEditing(state.reader);
+  let base = state.reader;
+  if (restore) {
+    const request = ++state.readerRequest;
+    const latest = await api(`/api/packages/${encodeURIComponent(restore.id)}`);
+    if (request !== state.readerRequest || state.reader !== restore || !versionOwner(latest)) return;
+    if (!isPrompt(latest)) throw new Error("最新版本已不是提示词，无法恢复。");
+    base = { ...latest, kind: "hub" };
+  }
+  const loaded = await loadDraftForEditing(base);
   if (!loaded) return;
   const { original, draft } = loaded;
+  if (restore && draft) {
+    $("draft-recovery").hidden = false;
+    throw new Error("已有私有草稿。请先恢复并处理该草稿，避免覆盖。");
+  }
   if (!draft && original.version.id !== original.head_version_id) throw new Error("请先切换到最新版本再创建编辑副本。");
   versionState.original = original;
   versionState.preview = null;
@@ -192,6 +202,10 @@ async function startDraft() {
   clearCandidate();
   openReader({ ...structuredClone(original), ...(draft ? { conversations: structuredClone(draft.conversations), code_checkpoint: structuredClone(draft.code_checkpoint || null),
     ...(Object.hasOwn(draft, "code") ? { codeReplacement: structuredClone(draft.code), code: portableCodeSummary(draft.code) } : {}) } : {}), kind: "draft" });
+  if (restore) {
+    restorePromptFields(restore);
+    return;
+  }
   if (draft) {
     draftStorage.signature = JSON.stringify(privateDraftPayload());
     draftStorageStatus("已恢复服务器草稿，仅你可见");
@@ -360,12 +374,12 @@ function openForkDialog(source = state.reader) {
   if (!state.user) { openAuth("fork", null, structuredClone(source)); return; }
   versionState.forkTarget = source;
   $("fork-form").reset();
-  $("fork-description").textContent = `从「${source.title}」的 v${source.version.number} 创建你的独立对话库。`;
+  $("fork-description").textContent = `从「${source.title}」的 v${source.version.number} 创建你的独立副本。`;
   const privateSource = source.visibility === "private";
   const publicRadio = document.querySelector('input[name="fork-visibility"][value="public"]');
   publicRadio.disabled = privateSource;
   $("fork-public-option").hidden = privateSource;
-  $("fork-boundary").textContent = privateSource ? "私有来源只能 Fork 为私有对话库。后续编辑保留来源关系，原库不会改变。" : "Fork 保留所选版本的来源；后续编辑只产生你自己的新版本。";
+  $("fork-boundary").textContent = privateSource ? "私有来源只能 Fork 为私有副本。后续编辑保留来源关系，原库不会改变。" : "Fork 保留所选版本的来源；后续编辑只产生你自己的新版本。";
   $("fork-error").hidden = true;
   updateForkLabel();
   $("fork-dialog").showModal();
@@ -418,16 +432,17 @@ function codeComparisonChanged(code) {
 }
 function renderComparison(container, comparison) {
   container.replaceChildren(); container.hidden = false;
+  const prompt = isPrompt(state.reader) && ["draft-comparison", "version-comparison"].includes(container.id);
   const summary = comparison.summary || {};
   const labels = { conversations_added: "新增对话", conversations_removed: "删除对话", conversations_modified: "修改对话", messages_added: "新增消息", messages_removed: "删除消息", messages_modified: "修改消息", messages_reordered: "重排消息" };
   const counts = node("div", "diff-summary");
   for (const [key, label] of Object.entries(labels)) counts.append(node("span", "pill", `${label} ${summary[key] || 0}`));
-  container.append(counts);
+  if (!prompt) container.append(counts);
   if (comparison.truncated) container.append(node("p", "notice warning", "变化过多，当前预览已截断。请下载两个完整版本检查全部内容；本页未显示的内容仍会保存在新版本中。"));
   if (comparison.conversation_order_changed) container.append(node("p", "diff-order", "↕ 包内对话顺序已改变"));
   for (const field of comparison.library_changes || []) {
     const box = node("details", "diff-change"); box.open = true;
-    box.append(node("summary", "", `对话库${fieldName(field.field)}`), diffSides(field.before, field.after)); container.append(box);
+    box.append(node("summary", "", (prompt ? "提示词" : "对话库") + fieldName(field.field)), diffSides(field.before, field.after)); container.append(box);
   }
   for (const change of comparison.changes || []) {
     const box = node("details", "diff-change"); box.open = true;
@@ -438,7 +453,9 @@ function renderComparison(container, comparison) {
     }
     for (const message of change.messages || []) {
       const item = node("div", `diff-message diff-${message.kind}`);
-      item.append(node("h4", "", `${changeName(message.kind)}消息 · ${message.id}`), diffSides(message.before, message.after, true));
+      if (prompt) {
+        item.append(node("h4", "", "提示词正文"), promptDiff(message.before, message.after));
+      } else item.append(node("h4", "", `${changeName(message.kind)}消息 · ${message.id}`), diffSides(message.before, message.after, true));
       if (message.moved && message.kind !== "moved") item.append(node("p", "diff-order", "↕ 这条消息的位置也已改变"));
       for (const metadata of message.metadata || []) item.append(diffMetadata(metadata));
       box.append(item);
@@ -471,7 +488,9 @@ function bindVersionEvents() {
   $("copy-version-link").addEventListener("click", () => perform(async () => { await copyText(versionURL(state.reader.id, state.reader.version.id).href); showStatus("固定版本链接已复制；私有版本仍需拥有者登录。 "); }));
   $("edit-package").addEventListener("click", () => perform(startDraft));
   $("discard-draft").addEventListener("click", () => perform(discardDraft));
-  ["draft-title", "draft-description", "version-message"].forEach((id) => $(id).addEventListener("input", draftChanged));
+  ["draft-title", "draft-description", "version-message"].forEach((id) => $(id).addEventListener("input", () => {
+    if (id !== "draft-title" || !isPrompt(state.reader)) draftChanged();
+  }));
   $("preview-version").addEventListener("click", () => perform(previewDraft));
   $("save-version").addEventListener("click", () => perform(saveDraft));
   $("version-file").addEventListener("change", inspectCandidate);
@@ -502,6 +521,6 @@ function bindVersionEvents() {
       if (!wasDraft && state.view === "reader" && current && current.kind === "hub" && parameters.get("package") === current.id && parameters.get("version") === (current.version || {}).id) await applyReaderLocation(parameters);
       else await loadPackage(parameters.get("package"), parameters.get("version"), { location: parameters, replace: true });
     }
-    else navigate("library");
+    else navigate(parameters.get("view") === "prompts" ? "prompts" : "library");
   }));
 }

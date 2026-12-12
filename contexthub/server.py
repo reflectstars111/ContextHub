@@ -408,6 +408,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, cli_archive(), 'application/octet-stream',
                               {'Content-Disposition': 'attachment; filename="ctx.pyz"'})
         allowed = {'/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/versions.js': 'versions.js', '/contributions.js': 'contributions.js', '/drafts.js': 'drafts.js', '/lifecycle.js': 'lifecycle.js', '/style.css': 'style.css', '/cli': 'cli.html', '/cli.css': 'cli.css'}
+        allowed.update({'/prompts.js': 'prompts.js', '/prompts.css': 'prompts.css'})
         allowed['/code-browser.js'] = 'code-browser.js'
         allowed['/codex-open.js'] = 'codex-open.js'
         allowed.update({'/repository.css': 'repository.css', '/repository.js': 'repository.js'})
@@ -455,6 +456,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**{k: package[k] for k in ('library', 'conversations', 'compatibility')},
                                     'code': package.get('code'),
                                     'platforms': report['platforms'], 'import_report': report})
+        if path == '/api/prompts' and method == 'POST':
+            from .prompts import build_prompt
+            session = self._session(required=True, mutate=True)
+            data = self._json(1024 * 1024)
+            blob = build_prompt(data)
+            if len(blob) > self.server.max_body_bytes:
+                raise HTTPError(413, '提示词包超过大小限制')
+            result = store.add_package(session['user'], blob, data.get('visibility', 'private'),
+                                       message='创建提示词')
+            return self._send(201, result)
         if path == '/api/packages':
             if method == 'GET':
                 session = self._session()
@@ -462,8 +473,14 @@ class Handler(BaseHTTPRequestHandler):
                 platforms = query.get('platform', [None])
                 if len(platforms) != 1 or (platforms[0] is not None and platforms[0] not in PLATFORMS):
                     raise ValueError('请选择有效的平台分类')
+                if any(len(query.get(key, [])) > 1 for key in ('kind', 'mine', 'tag')):
+                    raise ValueError('筛选条件不能重复')
+                mine = query.get('mine', ['0'])[0]
+                if mine not in ('0', '1'):
+                    raise ValueError('mine 参数应为 0 或 1')
                 return self._send(200, {'packages': store.list_packages((session['user'] or {}).get('id'),
-                                    query.get('q', [''])[0], platforms[0])})
+                                    query.get('q', [''])[0], platforms[0], kind=query.get('kind', [None])[0],
+                                    mine=mine == '1', tag=query.get('tag', [None])[0])})
             if method == 'POST':
                 session = self._session(required=True, mutate=True)
                 blob, _, report = self._import_upload(query)
@@ -591,7 +608,9 @@ class Handler(BaseHTTPRequestHandler):
                     base = read_package(store.download(ident, user_id, version_id=base_id))
                     blob = build_revision(base, data)
                     if action == 'preview':
+                        from .prompts import prompt_metadata
                         candidate = read_package(blob)
+                        prompt_metadata(candidate)
                         return self._send(200, {'comparison': compare_packages(base, candidate), 'compatibility': candidate['compatibility']})
                     return self._send(201, store.add_version(ident, session['user'], blob, base_id, message.strip(),
                                                            data.get('draft_revision'), data.get('expected_visibility')))

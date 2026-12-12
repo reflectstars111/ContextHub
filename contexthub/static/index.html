@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>ContextHub · Vibe coding 对话仓库</title>
+  <title>ContextHub · 提示词与对话仓库</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/repository.css">
   <script src="/drafts.js" defer></script>
@@ -14,6 +14,8 @@
   <script src="/repository.js" defer></script>
   <script src="/code-browser.js" defer></script>
   <script src="/codex-open.js" defer></script>
+  <link rel="stylesheet" href="/prompts.css">
+  <script src="/prompts.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -28,10 +30,23 @@
       <main id="main-content">
         <div id="status" class="notice status-message" role="status" aria-live="polite" hidden></div>
         <section id="library-view" class="view" hidden aria-labelledby="library-title">
-          <div class="page-heading"><div><h1 id="library-title">对话仓库</h1><p>管理 AI 对话的版本、贡献与关联代码，继续你的下一次开发。</p></div><button class="button button-primary" id="open-upload"><span aria-hidden="true">＋</span> 上传对话包</button></div>
+          <div class="page-heading"><div><h1 id="library-title">对话仓库</h1><p>管理 AI 对话的版本、贡献与关联代码，继续你的下一次开发。</p></div><div class="version-actions"><button class="button button-primary" id="new-prompt-home">＋ 新建提示词</button><button class="button button-secondary" id="open-upload"><span aria-hidden="true">＋</span> 上传对话包</button></div></div>
           <div class="section-toolbar"><div><h2>对话库 <span class="count-label" id="package-count"></span></h2><p class="subtle">公开仓库与仅自己可见的私有仓库</p></div><form id="search-form" class="search-box" role="search"><label class="sr-only" for="search-input">搜索对话包</label><span aria-hidden="true">⌕</span><input id="search-input" name="q" placeholder="搜索标题、描述…" autocomplete="off"><button type="submit" class="search-submit">搜索</button></form></div>
           <div class="platform-filter-row"><label for="platform-filter">来源分类</label><select id="platform-filter" class="text-input"><option value="all">全部来源</option><option value="codex">Codex</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="deepseek">DeepSeek</option><option value="other">其他</option></select><span class="field-help">来源由导入记录声明，不代表平台认证或支持原平台回导。</span></div>
           <div id="package-grid" class="package-grid"></div>
+        </section>
+        <section id="prompts-view" class="view" hidden aria-labelledby="prompts-title">
+          <div class="page-heading">
+            <div><h1 id="prompts-title">提示词库</h1><p>把常用指令写成模板，记录每次修改，按需填写变量后复制。</p></div>
+            <button class="button button-primary" id="new-prompt">＋ 新建提示词</button>
+          </div>
+          <form id="prompt-filters" role="search">
+            <input type="search" id="prompt-search" class="text-input" aria-label="搜索提示词" maxlength="200" placeholder="搜索标题、描述、正文或标签">
+            <select id="prompt-scope" class="text-input" aria-label="提示词范围"><option value="0">全部可见</option><option value="1">我的提示词</option></select>
+            <button class="button" type="submit">搜索</button>
+          </form>
+          <div class="prompt-summary"><h2>最近更新 <span class="count-label" id="prompt-count"></span></h2><button class="platform-badge" id="prompt-tag-filter" hidden></button></div>
+          <div id="prompt-list" aria-live="polite"></div>
         </section>
         <section id="local-view" class="view" hidden aria-labelledby="local-title">
           <div class="page-heading"><div><span class="eyebrow">LOCAL CODEX CONNECTOR</span><h1 id="local-title">选择对话，带走上下文。</h1><p>读取此电脑上的 Codex 会话，预览、编辑脱敏，再导出为对话包。</p></div><button class="button button-secondary" id="refresh-local">刷新会话</button></div>
@@ -57,13 +72,19 @@
           <div class="repository-columns"><div class="repository-main">
           <div id="version-workspace" hidden>
             <div id="upstream-info" class="upstream-info" hidden></div>
-            <div class="version-toolbar"><div class="version-choice"><label for="version-select">版本历史</label><select id="version-select" class="text-input"></select><span id="version-position" class="pill"></span></div><div class="version-actions"><button id="copy-location-link" class="button button-small">复制当前位置</button><button id="copy-version-link" class="button button-small">复制版本链接</button><button id="compare-versions" class="button button-small">比较版本</button><button id="fork-package" class="button button-secondary" hidden>Fork 到我的对话库</button><button id="open-contribution" class="button button-secondary" hidden>贡献给上游</button><button id="edit-package" class="button button-primary" hidden>编辑副本</button></div></div>
+            <div class="version-toolbar"><div class="version-choice"><label for="version-select">版本历史</label><select id="version-select" class="text-input"></select><span id="version-position" class="pill"></span></div><div class="version-actions"><button id="copy-location-link" class="button button-small">复制当前位置</button><button id="copy-version-link" class="button button-small">复制版本链接</button><button id="compare-versions" class="button button-small">比较版本</button><button id="fork-package" class="button button-secondary" hidden>Fork 到我的对话库</button><button id="open-contribution" class="button button-secondary" hidden>贡献给上游</button><button id="restore-prompt" class="button button-secondary" hidden>恢复此版到草稿</button><button id="edit-package" class="button button-primary" hidden>编辑副本</button></div></div>
             <p id="version-description" class="version-description"></p>
             <div id="draft-recovery" class="notice" hidden>你有一份仅自己可见的服务器草稿。<button id="restore-draft" class="button button-small">恢复草稿</button></div>
 
             <div id="draft-panel" class="panel draft-panel" hidden>
               <div class="draft-heading"><div><span class="eyebrow">WORKING COPY</span><h2>编辑下一版</h2><p class="subtle" id="draft-boundary">草稿自动保存到服务器，仅你可见。预览并发布后才会写入版本历史。</p></div><button id="discard-draft" class="button button-danger-quiet">丢弃草稿</button></div>
               <div class="draft-fields"><div><label class="field-label" for="draft-title">对话库标题</label><input id="draft-title" class="text-input" maxlength="200"></div><div><label class="field-label" for="draft-description">描述</label><input id="draft-description" class="text-input" maxlength="2000"></div></div>
+              <div id="prompt-draft-fields" hidden>
+                <label class="field-label" for="draft-prompt-tags">标签（用逗号分隔）</label><input id="draft-prompt-tags" class="text-input">
+                <label class="field-label" for="draft-prompt-content">提示词正文</label>
+                <textarea id="draft-prompt-content" class="text-input prompt-editor" rows="9" maxlength="100000" spellcheck="false"></textarea>
+                <p class="field-help">使用 {{变量名}} 标记需要填写的内容。下方可试填并预览。</p>
+              </div>
               <div class="candidate-upload"><label class="button button-secondary" for="version-file">导入对话包作为下一版<input id="version-file" type="file" accept=".contextpack,.zip,application/zip" class="sr-only"></label><span class="field-help">检查后可用整份对话包替换草稿快照。</span></div>
               <p class="field-help" data-upload-limit></p><div id="candidate-preview" hidden></div><div id="candidate-actions" class="draft-actions" hidden><button id="apply-candidate" class="button button-secondary">使用此包替换草稿</button><button id="cancel-candidate" class="button button-small">取消导入</button></div>
               <label class="field-label" for="version-message">本次保存说明</label><input id="version-message" class="text-input" maxlength="2000" placeholder="例如：补充环境配置，修正文档步骤">
@@ -73,7 +94,9 @@
             </div>
           </div>
           <details id="reader-report" class="repository-report"><summary>导入与兼容性说明</summary><div id="reader-warnings" hidden></div></details><div id="export-options" class="panel export-options" hidden><div><label class="field-label" for="export-title">对话包标题</label><input class="text-input" id="export-title" maxlength="200" placeholder="为这些对话取一个名字"></div><div><label class="field-label" for="export-description">简短描述</label><input class="text-input" id="export-description" maxlength="2000" placeholder="这些上下文适合在什么时候使用"></div><label class="redact-option"><input id="redact-secrets" type="checkbox" checked> 自动脱敏常见凭据</label><p class="field-help">导出前请检查正文。自动脱敏无法识别所有敏感信息，你可以逐条编辑或移除消息。</p></div>
-          <div class="reader-layout" id="conversation-section" data-repository-panel><aside class="conversation-sidebar"><div class="tiny-label">对话目录</div><div id="conversation-tabs" class="conversation-tabs"></div><label class="sr-only" for="turn-search">搜索对话轮次</label><input id="turn-search" class="text-input turn-search" placeholder="搜索对话内容…" type="search"><div id="turn-directory" class="turn-directory" aria-label="按日期排列的对话轮次"></div><div class="reader-note">来源与编辑记录会随对话保留。未知或未支持的内容会在兼容性报告中注明。</div></aside><article class="conversation-content"><div class="conversation-toolbar"><h2 id="conversation-title"></h2><div class="copy-actions"><label class="sr-only" for="copy-format">导出格式</label><select id="copy-format"><option value="markdown">Markdown</option><option value="json">JSON</option></select><button class="button button-small" id="copy-conversation">复制</button><button class="button button-small" id="save-conversation">保存</button><button class="button button-small" id="save-archive" hidden>下载存档文本</button></div></div><div id="conversation-provenance"></div><div id="turn-navigation" class="turn-navigation"></div><div id="messages" class="messages"></div></article></div>
+          <div class="reader-layout" id="conversation-section" data-repository-panel>
+            <section id="prompt-workbench" hidden aria-label="提示词试填"></section>
+            <aside class="conversation-sidebar"><div class="tiny-label">对话目录</div><div id="conversation-tabs" class="conversation-tabs"></div><label class="sr-only" for="turn-search">搜索对话轮次</label><input id="turn-search" class="text-input turn-search" placeholder="搜索对话内容…" type="search"><div id="turn-directory" class="turn-directory" aria-label="按日期排列的对话轮次"></div><div class="reader-note">来源与编辑记录会随对话保留。未知或未支持的内容会在兼容性报告中注明。</div></aside><article class="conversation-content"><div class="conversation-toolbar"><h2 id="conversation-title"></h2><div class="copy-actions"><label class="sr-only" for="copy-format">导出格式</label><select id="copy-format"><option value="markdown">Markdown</option><option value="json">JSON</option></select><button class="button button-small" id="copy-conversation">复制</button><button class="button button-small" id="save-conversation">保存</button><button class="button button-small" id="save-archive" hidden>下载存档文本</button></div></div><div id="conversation-provenance"></div><div id="turn-navigation" class="turn-navigation"></div><div id="messages" class="messages"></div></article></div>
           <section id="code-browser-panel" data-repository-panel class="code-browser-panel" aria-labelledby="code-browser-title">
             <div class="code-browser-heading"><h2 id="code-browser-title">代码</h2><label for="code-snapshot-select">代码快照</label><select id="code-snapshot-select" class="text-input"></select></div>
             <div id="code-origin" class="code-origin" hidden></div><p id="code-browser-note" class="field-help"></p><div id="code-browser-summary" class="code-browser-summary"></div>
@@ -81,7 +104,7 @@
             <div id="code-files-panel"><nav id="code-breadcrumb" class="code-breadcrumb" aria-label="代码目录"></nav><div id="code-tree" class="code-tree"></div><div id="code-file" class="code-file" aria-live="polite"></div></div>
             <div id="code-diff-panel" hidden aria-live="polite"></div>
           </section>
-          <section id="version-history-panel" class="version-history-panel" data-repository-panel hidden aria-labelledby="version-history-title"><h2 id="version-history-title">版本历史</h2><p class="field-help">每个版本保存同一份代码与对话；选择版本阅读，或比较两个版本的变化。</p><div id="version-history-list" class="version-history-list"></div>
+          <section id="version-history-panel" class="version-history-panel" data-repository-panel hidden aria-labelledby="version-history-title"><h2 id="version-history-title">版本历史</h2><p class="field-help" id="history-hint">每个版本保存同一份代码与对话；选择版本阅读，或比较两个版本的变化。</p><div id="version-history-list" class="version-history-list"></div>
             <div id="compare-panel" class="panel compare-panel" hidden><div class="draft-heading"><h2>比较两个版本</h2><button id="close-comparison" class="button button-small">收起</button></div><div class="compare-controls"><label for="compare-from">从</label><select id="compare-from" class="text-input"></select><span aria-hidden="true">→</span><label for="compare-to">到</label><select id="compare-to" class="text-input"></select><button id="run-comparison" class="button button-secondary">查看变化</button></div><div id="version-comparison" aria-live="polite"></div></div>
           </section>
           <div class="repository-collaboration">
@@ -139,6 +162,31 @@ ctx commit -m "记录当前实现"</pre><p id="repository-restore-guide">先登�
         <pre id="codex-open-login-command" class="terminal-command"></pre>
       </details>
     </div>
+  </dialog>
+  <dialog id="prompt-dialog" aria-labelledby="prompt-heading">
+    <form id="prompt-form" class="dialog-body">
+      <button type="button" class="dialog-close" data-close="prompt-dialog" aria-label="关闭">×</button>
+      <h2 id="prompt-heading">新建提示词</h2>
+      <p class="subtle" id="prompt-hint"></p>
+      <div class="prompt-examples" id="prompt-examples">
+        <span>从示例开始</span>
+        <button type="button" class="button button-small" data-example="review">代码审查</button>
+        <button type="button" class="button button-small" data-example="debug">排查故障</button>
+        <button type="button" class="button button-small" data-example="test">补充测试</button>
+      </div>
+      <label class="field-label" for="prompt-title">标题</label>
+      <input id="prompt-title" class="text-input" required maxlength="200" placeholder="例如，审查代码变更" autofocus>
+      <label class="field-label" for="prompt-description">使用说明（可选）</label>
+      <input id="prompt-description" class="text-input" maxlength="2000" placeholder="说明用途、适用场景或输出格式">
+      <label class="field-label" for="prompt-content">提示词正文</label>
+      <textarea class="text-input prompt-editor" id="prompt-content" rows="8" maxlength="100000" required spellcheck="false" placeholder="请审查以下 {{语言}} 代码，按严重程度列出问题，并给出修改建议。&#10;&#10;{{代码}}"></textarea>
+      <p class="field-help">用 {{变量名}} 留出可替换的内容。同名变量只需填一次。</p>
+      <label class="field-label" for="prompt-tags">标签（可选）</label>
+      <input id="prompt-tags" class="text-input" placeholder="代码审查，测试，Python">
+      <p class="field-help">用逗号分隔，最多 12 个。保存前请移除密钥和敏感信息。</p>
+      <p id="prompt-error" class="inline-error" role="alert" hidden></p>
+      <button class="button button-primary full-width" id="create-prompt" type="submit">保存为私有提示词</button>
+    </form>
   </dialog>
   <dialog id="contribution-dialog" aria-labelledby="contribution-dialog-title"><form id="contribution-form" class="dialog-body"><button type="button" class="dialog-close" data-close="contribution-dialog" aria-label="关闭">×</button><span class="eyebrow">BRING YOUR CONTEXT BACK</span><h2 id="contribution-dialog-title">贡献给上游</h2><p id="contribution-proposal-route" class="subtle"></p><label class="field-label" for="contribution-title-input">标题</label><input id="contribution-title-input" class="text-input" maxlength="200" required placeholder="一句话说明这次改进"><label class="field-label" for="contribution-description-input">说明</label><textarea id="contribution-description-input" class="text-input" rows="5" maxlength="10000" placeholder="解决了什么问题，有哪些内容需要上游特别关注？"></textarea><p class="field-help">提案使用当前选中的固定版本。后续编辑 Fork 不会自动改变这份提案；上游查看合并候选后才能发布。</p><p id="contribution-form-error" class="inline-error" role="alert" hidden></p><button id="contribution-submit" type="submit" class="button button-primary full-width">提交贡献请求</button></form></dialog>
   <dialog id="fork-dialog" aria-labelledby="fork-title"><form id="fork-form" class="dialog-body"><button type="button" class="dialog-close" data-close="fork-dialog" aria-label="关闭">×</button><span class="eyebrow">CONTINUE THE CONVERSATION</span><h2 id="fork-title">Fork 到我的对话库</h2><p id="fork-description" class="subtle"></p><fieldset class="visibility-options"><legend>新对话库的可见性</legend><label><input type="radio" name="fork-visibility" value="private" checked><span><strong>仅自己</strong><small>创建独立的私有副本</small></span></label><label id="fork-public-option"><input type="radio" name="fork-visibility" value="public"><span><strong>公开分享</strong><small>任何人可阅读，登录后可下载新副本</small></span></label></fieldset><p id="fork-boundary" class="field-help">Fork 保留所选版本的来源；后续编辑只产生你自己的新版本。</p><p id="fork-error" class="inline-error" role="alert" hidden></p><button id="fork-submit" type="submit" class="button button-primary full-width">创建私有 Fork</button></form></dialog>

@@ -215,19 +215,24 @@ function empty(container, title, description, buttonText, handler) {
   if (buttonText) box.append(action(buttonText, "button button-secondary", handler));
   container.append(box);
 }
-function navigate(view) {
+function navigate(view, preserveURL = false) {
   if (state.view === "reader" && view !== "reader" && (!requireSavedEditor() || !leaveDraft())) return false;
   if (view !== "reader" && typeof closeCodexDialog === "function") closeCodexDialog();
   rememberContributionComment();
   if (view !== "contribution") invalidateContributionReads();
   if (view !== "reader") { contributionState.listRequest++; state.readerRequest++; }
-  if (!["reader", "contribution"].includes(view) && ["reader", "contribution"].includes(state.view)) clearVersionURL();
+  if (!preserveURL && state.mode === "hub" && ["library", "prompts"].includes(view)) {
+    const path = window.location.pathname + (view === "prompts" ? "?view=prompts" : "");
+    if (window.location.pathname + window.location.search !== path) history.pushState(null, "", path);
+  }
   state.view = view;
-  for (const name of ["library", "local", "import", "reader", "contribution", "loading"]) $(`${name}-view`).hidden = name !== view;
-  const labels = { library: "对话库", local: "本地会话", import: "导入对话", reader: "阅读对话", contribution: "贡献请求", loading: "连接中" };
-  $("breadcrumb").textContent = labels[view];
+  for (const name of ["library", "prompts", "local", "import", "reader", "contribution", "loading"]) $(`${name}-view`).hidden = name !== view;
+  const labels = { prompts: "提示词库", library: "对话库", local: "本地会话", import: "导入对话", reader: "阅读对话", contribution: "贡献请求", loading: "连接中" };
+  const promptReader = view === "reader" && isPrompt(state.reader);
+  $("breadcrumb").textContent = promptReader ? "提示词" : labels[view];
+  if (view === "prompts") perform(loadPrompts);
   document.querySelectorAll(".nav-item").forEach((button) => {
-    const active = button.dataset.view === view || (["reader", "contribution"].includes(view) && button.dataset.view === (state.mode === "connector" ? "local" : "library"));
+    const active = button.dataset.view === view || (["reader", "contribution"].includes(view) && button.dataset.view === (state.mode === "connector" ? "local" : promptReader ? "prompts" : "library"));
     button.classList.toggle("active", active);
     if (active) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
   });
@@ -237,14 +242,14 @@ function navigate(view) {
 function configureNavigation() {
   const nav = $("nav-list");
   nav.replaceChildren();
-  const entries = state.mode === "connector" ? [["local", "▤", "本地会话"], ["import", "↓", "导入对话包"]] : [["library", "▦", "对话库"]];
+  const entries = state.mode === "connector" ? [["local", "▤", "本地会话"], ["import", "↓", "导入对话包"]] : [["library", "▦", "对话库"], ["prompts", "✦", "提示词库"]];
   for (const [view, icon, title] of entries) {
     const button = action("", "nav-item", () => { clearStatus(); navigate(view); });
     button.dataset.view = view;
     button.append(node("span", "nav-icon", icon), node("span", "", title));
     nav.append(button);
   }
-  $("mode-label").textContent = state.mode === "connector" ? "本地 Codex 连接器" : "Vibe coding · 对话版本管理";
+  $("mode-label").textContent = state.mode === "connector" ? "本地 Codex 连接器" : "提示词与对话版本管理";
   $("boundary-note").textContent = state.mode === "connector" ? "仅连接本机 Codex。令牌保存在此标签页，内容不会自动上传。" : "Hub 保存你主动上传的对话文件。来源分类不代表平台认证，也不保证原平台回导。";
   $("account-button").hidden = state.mode === "connector";
 }
@@ -265,7 +270,7 @@ async function loadPackages() {
   const query = $("search-input").value.trim();
   $("package-grid").setAttribute("aria-busy", "true");
   try {
-    const parameters = new URLSearchParams({ q: query });
+    const parameters = new URLSearchParams({ q: query, kind: "conversation" });
     const platform = $("platform-filter").value;
     if (platform !== "all") parameters.set("platform", platform);
     const response = await api(`/api/packages?${parameters}`);
@@ -348,8 +353,11 @@ function openReader(data, { location = null, replace = false } = {}) {
   if (data.created_at) metadata.append(node("span", "", formatDate(data.created_at)));
   if (data.git_commit) metadata.append(node("span", "", `版本 ${String(data.git_commit).slice(0, 8)}`));
   renderWarnings($("reader-warnings"), data);
-  renderConversationTabs();
-  renderConversation();
+  configurePromptReader(data);
+  if (!isPrompt(data)) {
+    renderConversationTabs();
+    renderConversation();
+  }
   renderVersionWorkspace(data);
   navigate("reader");
   if (!location) updateReaderLocation({ replace });
@@ -508,6 +516,9 @@ function renderConversation() {
         controls.append(up, down);
       }
       header.append(controls);
+    }
+    if (state.reader.kind === "hub" && message.role === "user" && message.content.trim()) {
+      header.append(action("存为提示词", "text-button", () => openPrompt(message.content)));
     }
     const recordedTime = messageDate(message);
     if (recordedTime) header.append(node("time", "message-time", `${transformations.includes("codex-turn-start-timestamp") ? "轮次开始 · " : ""}${recordedTime.toLocaleString("zh-CN")}`));
@@ -696,7 +707,8 @@ async function deleteCurrentPackage() {
   if (!state.reader || !window.confirm(`删除「${state.reader.title || "这个对话包"}」？删除后将无法通过 Hub 下载。`)) return;
   await busy($("delete-package"), "删除中…", async () => {
     await api(`/api/packages/${encodeURIComponent(state.reader.id)}`, { method: "DELETE" });
-    state.reader = null; navigate("library"); await loadPackages(); showStatus("对话包已删除。");
+    const prompt = isPrompt(state.reader);
+    state.reader = null; navigate(prompt ? "prompts" : "library"); await loadPackages(); showStatus(prompt ? "提示词已删除。" : "对话包已删除。");
   });
 }
 function setAuthMode(mode) {
@@ -759,7 +771,10 @@ async function submitAuth(event) {
     // of any reader/detail requests triggered by the account transition.
     if (intent.next === "download") await perform(() => requestPlatformDownload(intent.download));
     await loadPackages();
-    if (intent.next === "upload") openUpload();
+    if (intent.next === "my-prompts") $("prompt-scope").value = "1";
+    if (state.view === "prompts") await loadPrompts();
+    if (intent.next === "prompt") openPrompt(intent.promptContent);
+    else if (intent.next === "upload") openUpload();
     else if (intent.next === "fork") openForkDialog(intent.fork);
     else if (!intent.next && !state.reader) {
       const parameters = new URLSearchParams(window.location.search);
@@ -786,6 +801,7 @@ async function accountAction() {
   updateAccount({ user: null, csrf_token: null });
   state.reader = null;
   invalidateUploadInspection();
+  resetPromptLibrary();
   navigate("library"); await loadPackages(); showStatus("已退出登录。");
 }
 function renderInspection(container, data) {
@@ -1023,6 +1039,7 @@ function renderReceipt(data) {
   container.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function bindEvents() {
+  bindPromptEvents();
   $("turn-search").addEventListener("input", () => {
     if (!requireSavedEditor()) return;
     state.turnPage = 0; renderConversation(); updateReaderLocation({ replace: true });
@@ -1046,7 +1063,7 @@ function bindEvents() {
   $("upload-mode").addEventListener("change", inspectUploadFile);
   $("upload-confirm").addEventListener("change", updateUploadAvailability);
   document.querySelectorAll('input[name="visibility"]').forEach((radio) => radio.addEventListener("change", updateUploadLabel));
-  $("reader-back").addEventListener("click", () => { clearStatus(); navigate(state.mode === "connector" ? "local" : "library"); });
+  $("reader-back").addEventListener("click", () => { clearStatus(); navigate(state.mode === "connector" ? "local" : isPrompt(state.reader) ? "prompts" : "library"); });
   $("download-package").addEventListener("click", () => perform(downloadCurrentPackage));
   $("delete-package").addEventListener("click", () => perform(deleteCurrentPackage));
   $("copy-conversation").addEventListener("click", () => perform(copyCurrentConversation));
@@ -1092,7 +1109,8 @@ async function initialize() {
     } else {
       updateAccount(await api("/api/session"));
       const parameters = new URLSearchParams(window.location.search);
-      navigate("library");
+      const landing = parameters.has("package") || parameters.has("contribution");
+      navigate(parameters.get("view") === "prompts" ? "prompts" : "library", landing);
       await loadPackages();
       if (parameters.has("contribution")) await loadContribution(parameters.get("contribution"));
       else if (parameters.has("package")) await loadPackage(parameters.get("package"), parameters.get("version"), { location: parameters, replace: true });

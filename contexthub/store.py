@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .package import read_package
+from .prompts import prompt_metadata
 from .platforms import PLATFORMS, normalize_platform, package_platforms
 from .storage_budget import BudgetConnection, StorageBudget, StoreCapacityError
 from .library_state import LibraryState
@@ -62,7 +63,7 @@ class Store(LibraryState):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(packages)')}
-            for column in ('head_version_id', 'upstream_package_id', 'upstream_version_id'):
+            for column in ('head_version_id', 'upstream_package_id', 'upstream_version_id', 'prompt_meta'):
                 if column not in columns:
                     db.execute(f'ALTER TABLE packages ADD COLUMN {column} TEXT')
             db.execute('''CREATE TABLE IF NOT EXISTS package_versions (
@@ -310,22 +311,25 @@ class Store(LibraryState):
         title = library['title'][:200]
         description = library['description'][:4000]
         search = ' '.join([title, description] + [c['title'] + ' ' + ' '.join(m['content'] for m in c['messages']) for c in package['conversations']])
-        return title, description, len(package['conversations']), search
+        meta = prompt_metadata(package)
+        if meta is not None:
+            search += ' ' + ' '.join(meta['tags'])
+        return title, description, len(package['conversations']), search, json.dumps(meta, ensure_ascii=False) if meta else None
 
     def _create_package(self, db, owner, data, package, visibility, upstream=None, message=None):
         ident, version_id = uuid.uuid4().hex, uuid.uuid4().hex
+        title, description, count, search, prompt_meta = self._fields(package)
         digest = self._save_blob(data)
-        title, description, count, search = self._fields(package)
         now = datetime.now(timezone.utc).isoformat()
         message = message or ('Fork 初始版本' if upstream else '初始版本')
         parent = upstream['git_commit'] if upstream and visibility == 'public' else None
         commit = self._git_snapshot(ident, package, parent, message) if visibility == 'public' else None
         db.execute('''INSERT INTO packages
             (id,owner_id,title,description,sha256,visibility,conversation_count,search_text,created_at,
-             git_commit,head_version_id,upstream_package_id,upstream_version_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+             git_commit,head_version_id,upstream_package_id,upstream_version_id,prompt_meta)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (ident, owner['id'], title, description, digest, visibility, count, search, now, commit,
-             version_id, upstream['package_id'] if upstream else None, upstream['id'] if upstream else None))
+             version_id, upstream['package_id'] if upstream else None, upstream['id'] if upstream else None, prompt_meta))
         db.execute('''INSERT INTO package_versions
             (id,package_id,number,parent_id,sha256,title,description,conversation_count,search_text,
              message,author_id,created_at,git_commit) VALUES (?,?,1,NULL,?,?,?,?,?,?,?,?,?)''',
@@ -409,9 +413,9 @@ class Store(LibraryState):
                     raise StoreConflict('对话库已有新版本，请刷新后比较并重新保存')
                 if row['sha256'] == digest:
                     raise ValueError('内容没有变化，无需创建新版本')
+                title, description, count, search, prompt_meta = self._fields(package)
                 self._save_blob(data)
                 version_id = uuid.uuid4().hex
-                title, description, count, search = self._fields(package)
                 now = datetime.now(timezone.utc).isoformat()
                 commit = self._git_snapshot(ident, package, row['git_commit'], message) if row['visibility'] == 'public' else None
                 db.execute('''INSERT INTO package_versions
@@ -420,8 +424,8 @@ class Store(LibraryState):
                     (version_id, ident, row['version_count'] + 1, base_version, digest, title,
                      description, count, search, message, owner['id'], now, commit))
                 changed = db.execute('''UPDATE packages SET head_version_id=?,sha256=?,title=?,description=?,
-                    conversation_count=?,search_text=?,git_commit=? WHERE id=? AND head_version_id=? AND deleted=0''',
-                    (version_id, digest, title, description, count, search, commit, ident, base_version)).rowcount
+                    conversation_count=?,search_text=?,git_commit=?,prompt_meta=? WHERE id=? AND head_version_id=? AND deleted=0''',
+                    (version_id, digest, title, description, count, search, commit, prompt_meta, ident, base_version)).rowcount
                 if changed != 1:
                     raise StoreConflict('对话库已有新版本，请刷新后比较并重新保存')
                 self._index_platforms(db, ident, package)
@@ -493,19 +497,31 @@ class Store(LibraryState):
             result.update(version=self._version_metadata(version), upstream=self._upstream(db, row, user_id))
         return result
 
-    def list_packages(self, user_id=None, query='', platform=None):
+    def list_packages(self, user_id=None, query='', platform=None, *, kind=None, mine=False, tag=None):
+        if kind not in (None, 'prompt', 'conversation'):
+            raise ValueError('未知的仓库类型')
+        if tag is not None and (kind != 'prompt' or len(tag) > 32):
+            raise ValueError('请选择有效的提示词标签')
         selected_platform = normalize_platform(platform) if platform is not None else None
         with self.db() as db:
             db.execute('BEGIN')
-            rows = db.execute("""SELECT p.*,u.username AS author,
+            rows = db.execute("""SELECT p.*,u.username AS author,head.created_at AS updated_at,
                 (SELECT count(*) FROM package_versions v WHERE v.package_id=p.id) AS version_count
-                FROM packages p JOIN users u ON u.id=p.owner_id WHERE p.deleted=0
+                FROM packages p JOIN users u ON u.id=p.owner_id
+                JOIN package_versions head ON head.id=p.head_version_id WHERE p.deleted=0
+                AND (? IS NULL OR (p.prompt_meta IS NOT NULL)=?)
+                AND (?=0 OR p.owner_id=?)
+                AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(p.prompt_meta,'$.tags') WHERE value=? COLLATE NOCASE))
                 AND (p.visibility='public' OR p.owner_id=?) AND instr(lower(p.search_text),lower(?))>0
                 AND (? IS NULL OR EXISTS (SELECT 1 FROM package_platforms c WHERE c.package_id=p.id AND c.platform=?))
-                ORDER BY p.created_at DESC LIMIT 200""", (user_id, query[:200], selected_platform, selected_platform)).fetchall()
+                ORDER BY CASE WHEN ? THEN head.created_at ELSE p.created_at END DESC LIMIT 200""",
+                (kind, kind == 'prompt', mine, user_id, tag, tag, user_id, query[:200],
+                 selected_platform, selected_platform, kind == 'prompt')).fetchall()
             categories = self._indexed_platforms(db, [row['id'] for row in rows])
             return [{**self.public_row(row), 'upstream': self._upstream(db, row, user_id),
-                     'platforms': categories[row['id']]} for row in rows]
+                     'platforms': categories[row['id']],
+                     **({'prompt': json.loads(row['prompt_meta']), 'updated_at': row['updated_at']}
+                        if row['prompt_meta'] else {})} for row in rows]
 
     def get(self, ident, user_id=None):
         with self.db() as db:

@@ -80,7 +80,7 @@ async function checkStoredDraft(data) {
   const response = await api(`/api/packages/${encodeURIComponent(data.id)}/draft`);
   if (request !== state.readerRequest || !state.user || owner !== state.user.id || isDraft()) return;
   $("draft-recovery").hidden = !response.draft;
-  $("edit-package").textContent = response.draft ? "继续编辑草稿" : "编辑副本";
+  $("edit-package").textContent = response.draft ? "继续编辑草稿" : isPrompt(data) ? "编辑提示词" : "编辑副本";
 }
 async function loadDraftForEditing(data) {
   const request = ++state.readerRequest, owner = state.user.id;

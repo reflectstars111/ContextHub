@@ -27,7 +27,7 @@ async function purgeCurrentLibrary() {
   if (entered.trim() !== data.id) throw new Error("库 ID 不匹配，未执行永久清理。");
   await busy($("purge-package"), "清理中…", async () => {
     const result = await api(`/api/packages/${encodeURIComponent(data.id)}/purge`, { method: "POST", json: { confirmation: data.id } });
-    state.reader = null; clearDraftState(); navigate("library"); await loadPackages();
+    state.reader = null; clearDraftState(); navigate(isPrompt(data) ? "prompts" : "library"); await loadPackages();
     showStatus(`对话库已永久清理，移除 ${result.removed_blobs || 0} 个独占对话包；其他库仍需使用的共享内容予以保留。`);
   });
 }

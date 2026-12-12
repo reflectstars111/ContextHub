@@ -314,7 +314,7 @@ class Contributions:
             if parents != [head['git_commit'], version['git_commit']]:
                 raise StoreConflict('候选的父版本与本次检查不一致，请重新检查')
             version_id, now = uuid.uuid4().hex, _now()
-            title, description, count, search = self.store._fields(package)
+            title, description, count, search, prompt_meta = self.store._fields(package)
             message = f'采用贡献：{proposal["title"]}'
             db.execute('''INSERT INTO package_versions
                 (id,package_id,number,parent_id,sha256,title,description,conversation_count,
@@ -323,9 +323,9 @@ class Contributions:
                  checked['candidate_sha256'], title, description, count, search, message,
                  actor['id'], now, candidate_oid))
             changed = db.execute('''UPDATE packages SET head_version_id=?,sha256=?,title=?,description=?,
-                conversation_count=?,search_text=?,git_commit=? WHERE id=? AND head_version_id=? AND deleted=0''',
+                conversation_count=?,search_text=?,git_commit=?,prompt_meta=? WHERE id=? AND head_version_id=? AND deleted=0''',
                 (version_id, checked['candidate_sha256'], title, description, count, search,
-                 candidate_oid, target['id'], head['id'])).rowcount
+                 candidate_oid, prompt_meta, target['id'], head['id'])).rowcount
             if changed != 1:
                 raise StoreConflict('上游已有新版本，请重新检查')
             self.store._index_platforms(db, target['id'], package)

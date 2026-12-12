@@ -80,6 +80,8 @@ class LibraryState:
             # retain the explicit historical base for later reconciliation.
             base = read_package((self.blobs / (version['sha256'] + '.contextpack')).read_bytes())
             package = read_package(build_revision(base, payload))
+            from .prompts import prompt_metadata
+            prompt_metadata(package, draft=True)
             # Store validated canonical data; never accept forged source/edit
             # provenance from the editor or persist an unbounded arbitrary JSON.
             draft = {'base_version': base_id,
