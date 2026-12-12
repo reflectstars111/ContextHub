@@ -26,11 +26,38 @@ function resetPromptLibrary() {
   $("prompt-form").reset();
   $("draft-prompt-content").value = $("draft-prompt-tags").value = "";
 }
+function starButton(pack) {
+  const button = action("", "button button-small prompt-favorite", () => perform(async () => {
+    if (!state.user) { openAuth("star"); state.authIntent.starId = pack.id; return; }
+    button.disabled = true;
+    try { await toggleStar(pack.id, !pack.starred); }
+    finally { button.disabled = false; }
+  }));
+  button.textContent = (pack.starred ? "★ 已收藏 " : "☆ 收藏 ") + (pack.stars || 0);
+  button.setAttribute("aria-pressed", String(Boolean(pack.starred)));
+  return button;
+}
+async function toggleStar(id, starred) {
+  const owner = state.user.id;
+  const result = await api("/api/packages/" + encodeURIComponent(id) + "/star", { method: "POST", json: { starred } });
+  if (owner !== state.user?.id) return;
+  if (state.view === "prompts") return loadPrompts();
+  if (state.view === "reader" && state.reader?.id === id && isPrompt(state.reader)) {
+    Object.assign(state.reader, result);
+    $("prompt-star").replaceChildren(starButton(state.reader));
+  }
+}
+
 async function loadPrompts() {
   const request = ++promptLibrary.request;
   const list = $("prompt-list");
-  const q = $("prompt-search").value.trim(), mine = $("prompt-scope").value, tag = promptLibrary.tag;
-  const params = new URLSearchParams({ kind: "prompt", q, mine, tag });
+  const q = $("prompt-search").value.trim(), scope = $("prompt-scope").value, tag = promptLibrary.tag;
+  const sort = $("prompt-sort").value;
+  const params = new URLSearchParams({ kind: "prompt", q, tag, sort });
+  if (scope === "1") params.set("mine", "1");
+  if (scope === "starred") params.set("starred", "1");
+  $("prompt-order").textContent = $("prompt-sort").selectedOptions[0].textContent;
+  $("prompt-ranking").hidden = sort !== "hot";
   $("prompt-tag-filter").hidden = !tag;
   $("prompt-tag-filter").textContent = tag + "  ×";
   $("prompt-count").textContent = "…";
@@ -39,19 +66,20 @@ async function loadPrompts() {
   if (request !== promptLibrary.request || state.view !== "prompts") return;
   $("prompt-count").textContent = packages.length === 200 ? "最近 200 条" : packages.length;
   if (!packages.length) {
-    const filtered = q || tag || mine === "1";
-    empty(list, filtered ? "没有匹配的提示词" : "保存你的第一条提示词",
+    const filtered = q || tag || scope !== "0" || sort !== "recent";
+    empty(list, sort === "hot" ? "暂无符合条件的热门提示词" : scope === "starred" ? "没有匹配的收藏" : filtered ? "没有匹配的提示词" : "保存你的第一条提示词",
       filtered ? "试试其他关键词，或清空筛选条件。" : "直接新建模板，或在对话中的用户消息旁选择「存为提示词」。",
       filtered ? "清空筛选" : "新建提示词", filtered ? () => {
         promptLibrary.tag = ""; $("prompt-filters").reset(); perform(loadPrompts);
       } : () => openPrompt());
     return;
   }
-  for (const pack of packages) {
+  for (const [index, pack] of packages.entries()) {
     const card = node("article", "prompt-card");
     const header = node("div", "prompt-row");
+    if (sort === "hot") header.append(node("span", "prompt-rank", "#" + (index + 1) + " · 本周 +" + pack.weekly_stars));
     header.append(node("span", "prompt-owner", pack.author),
-      node("span", "visibility-badge", pack.visibility === "private" ? "私有" : "公开"));
+      node("span", "visibility-badge", pack.visibility === "private" ? "私有" : "公开"), starButton(pack));
     const title = node("h3");
     title.append(action(pack.title, "card-title", () => perform(() => loadPackage(pack.id))));
     card.append(header, title);
@@ -223,6 +251,9 @@ function promptDiff(before, after) {
 function configurePromptReader(data) {
   const prompt = isPrompt(data);
   $("reader-view").classList.toggle("prompt-reader", prompt);
+  $("prompt-star").hidden = !prompt || data.kind !== "hub";
+  $("prompt-star").replaceChildren();
+  if (!$("prompt-star").hidden) $("prompt-star").append(starButton(data));
   $("prompt-workbench").hidden = !prompt;
   $("prompt-workbench").replaceChildren();
   $("code-browser-panel").hidden = prompt;
@@ -271,10 +302,13 @@ function bindPromptEvents() {
   }
   for (const id of ["new-prompt", "new-prompt-home"]) $(id).addEventListener("click", () => openPrompt());
   $("prompt-filters").addEventListener("submit", event => { event.preventDefault(); perform(loadPrompts); });
+  $("prompt-sort").addEventListener("change", () => perform(loadPrompts));
   $("prompt-scope").addEventListener("change", () => {
-    if (!state.user && $("prompt-scope").value === "1") {
+    if (!state.user && $("prompt-scope").value !== "0") {
+      const scope = $("prompt-scope").value;
       $("prompt-scope").value = "0";
       openAuth("my-prompts");
+      state.authIntent.scope = scope;
       return;
     }
     perform(loadPrompts);

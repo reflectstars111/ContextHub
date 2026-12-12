@@ -22,6 +22,10 @@ class LibraryState:
                     (SELECT id FROM packages WHERE visibility='private')''')
             if 'visibility_revision' not in columns:
                 db.execute('ALTER TABLE packages ADD COLUMN visibility_revision INTEGER NOT NULL DEFAULT 0')
+            db.execute('''CREATE TABLE IF NOT EXISTS prompt_stars (
+                package_id TEXT NOT NULL, user_id TEXT NOT NULL, starred_at INTEGER NOT NULL,
+                PRIMARY KEY(package_id, user_id))''')
+            db.execute('CREATE INDEX IF NOT EXISTS user_stars ON prompt_stars(user_id, package_id)')
             db.execute('''CREATE TABLE IF NOT EXISTS package_drafts (
                 package_id TEXT PRIMARY KEY, revision INTEGER NOT NULL,
                 payload_json TEXT, updated_at TEXT NOT NULL)''')
@@ -221,6 +225,7 @@ class LibraryState:
                     self._remove_git_ref(ident)
                     db.execute('INSERT OR REPLACE INTO package_cleanup VALUES (?,?,?)',
                                (ident, owner_id, json.dumps(sorted(digests))))
+                    db.execute('DELETE FROM prompt_stars WHERE package_id=?', (ident,))
                     db.execute('DELETE FROM package_drafts WHERE package_id=?', (ident,))
                     db.execute('DELETE FROM package_platforms WHERE package_id=?', (ident,))
                     db.execute('DELETE FROM package_versions WHERE package_id=?', (ident,))

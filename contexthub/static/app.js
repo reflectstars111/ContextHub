@@ -771,7 +771,16 @@ async function submitAuth(event) {
     // of any reader/detail requests triggered by the account transition.
     if (intent.next === "download") await perform(() => requestPlatformDownload(intent.download));
     await loadPackages();
-    if (intent.next === "my-prompts") $("prompt-scope").value = "1";
+    if (intent.next === "my-prompts") $("prompt-scope").value = intent.scope;
+    if (intent.next === "star") await toggleStar(intent.starId, true);
+    else if (state.view === "reader" && isPrompt(state.reader) && !isDraft()) {
+      const current = state.reader;
+      const detail = await api("/api/packages/" + encodeURIComponent(current.id));
+      if (state.reader === current) {
+        Object.assign(current, { starred: detail.starred, stars: detail.stars });
+        $("prompt-star").replaceChildren(starButton(current));
+      }
+    }
     if (state.view === "prompts") await loadPrompts();
     if (intent.next === "prompt") openPrompt(intent.promptContent);
     else if (intent.next === "upload") openUpload();

@@ -473,14 +473,16 @@ class Handler(BaseHTTPRequestHandler):
                 platforms = query.get('platform', [None])
                 if len(platforms) != 1 or (platforms[0] is not None and platforms[0] not in PLATFORMS):
                     raise ValueError('请选择有效的平台分类')
-                if any(len(query.get(key, [])) > 1 for key in ('kind', 'mine', 'tag')):
+                if any(len(query.get(key, [])) > 1 for key in ('kind', 'mine', 'tag', 'starred', 'sort')):
                     raise ValueError('筛选条件不能重复')
                 mine = query.get('mine', ['0'])[0]
-                if mine not in ('0', '1'):
-                    raise ValueError('mine 参数应为 0 或 1')
+                starred = query.get('starred', ['0'])[0]
+                if mine not in ('0', '1') or starred not in ('0', '1'):
+                    raise ValueError('mine 和 starred 参数应为 0 或 1')
                 return self._send(200, {'packages': store.list_packages((session['user'] or {}).get('id'),
                                     query.get('q', [''])[0], platforms[0], kind=query.get('kind', [None])[0],
-                                    mine=mine == '1', tag=query.get('tag', [None])[0])})
+                                    mine=mine == '1', tag=query.get('tag', [None])[0],
+                                    starred=starred == '1', sort=query.get('sort', ['recent'])[0])})
             if method == 'POST':
                 session = self._session(required=True, mutate=True)
                 blob, _, report = self._import_upload(query)
@@ -521,6 +523,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {'deleted': True})
             if len(parts) == 4:
                 action = parts[3]
+                if action == 'star' and method == 'POST':
+                    return self._send(200, store.set_star(ident, user_id, self._json(1024).get('starred')))
                 if action == 'draft':
                     if method == 'GET':
                         return self._send(200, store.get_draft(ident, user_id))

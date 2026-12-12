@@ -1,7 +1,13 @@
 /* Prompt catalog and template reader share repository controls and colors. */
 #prompt-filters { display: flex; gap: 8px; }
 #prompt-search { flex: 1; min-width: 0; }
-#prompt-scope { width: auto; }
+#prompt-scope, #prompt-sort { width: auto; }
+.prompt-reader #repository-codex-action, .prompt-reader #repository-restore-action,
+.prompt-reader #copy-location-link { display: none; }
+.prompt-favorite[aria-pressed="true"] { background: #fff8c5; border-color: #d4a72c; color: #633c01; }
+.prompt-rank { color: #8250df; font-size: 12px; font-weight: 600; }
+#prompt-ranking { margin-bottom: 14px; }
+.prompt-card .prompt-owner { flex: 1; min-width: 0; }
 .prompt-summary, .prompt-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .prompt-summary { margin: 26px 0 14px; }
 .prompt-summary .count-label { margin-left: 6px; }
@@ -48,5 +54,5 @@ button.platform-badge:hover { color: #fff; background: var(--blue); }
   #prompt-workbench, .prompt-card { padding: 16px; }
   #prompt-filters { flex-wrap: wrap; }
   #prompt-search { flex-basis: 100%; }
-  #prompt-scope { flex: 1; }
+  #prompt-scope, #prompt-sort { flex: 1; min-width: 0; }
 }

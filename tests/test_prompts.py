@@ -87,6 +87,40 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/packages', blob)[0], 201)
         self.assertEqual(self.catalog('&mine=1')[0]['prompt']['excerpt'], self.payload['content'])
 
+    def test_stars_rank_only_recent_public_non_owner_support(self):
+        self.register()
+        alice = self.cookie, self.csrf
+        item = self.create(visibility='public')
+        private = self.create()
+        path = '/api/packages/' + item['id']
+        star = path + '/star'
+        self.assertEqual(self.request('POST', star, {'starred': True}, auth=False)[0], 401)
+        self.assertEqual(self.request('POST', star, {'starred': 'true'})[0], 422)
+        self.assertEqual(self.request('POST', star, {'starred': True})[1]['stars'], 1)
+        self.assertEqual(self.catalog('&sort=hot'), [])
+        self.register('bob')
+        bob = self.cookie, self.csrf
+        self.assertEqual(self.request('POST', '/api/packages/' + private['id'] + '/star', {'starred': True})[0], 404)
+        for _ in range(2):
+            self.assertEqual(self.request('POST', star, {'starred': True})[1], {'stars': 2, 'starred': True})
+        self.assertEqual(self.catalog('&sort=hot', auth=False)[0]['weekly_stars'], 1)
+        self.assertFalse(self.catalog('&sort=stars', auth=False)[0]['starred'])
+        self.assertTrue(self.request('GET', path)[1]['starred'])
+        self.assertEqual(self.catalog('&starred=1')[0]['id'], item['id'])
+        self.assertEqual(self.catalog('&starred=1', auth=False), [])
+        with self.server.store.db() as db:
+            db.execute('UPDATE prompt_stars SET starred_at=0')
+        self.assertEqual(self.catalog('&sort=hot'), [])
+        self.assertEqual(self.request('POST', star, {'starred': False})[1]['stars'], 1)
+        self.assertEqual(self.catalog('&starred=1'), [])
+        self.request('POST', star, {'starred': True})
+        self.cookie, self.csrf = alice
+        self.assertEqual(self.request('POST', path + '/visibility', {
+            'visibility': 'private', 'base_version': item['head_version_id']})[0], 200)
+        self.cookie, self.csrf = bob
+        self.assertEqual(self.catalog('&starred=1'), [])
+        self.assertEqual(self.catalog('&sort=hot'), [])
+
     def test_public_contribution_updates_prompt_catalog(self):
         self.register()
         alice = self.cookie, self.csrf

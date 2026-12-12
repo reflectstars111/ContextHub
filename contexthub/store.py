@@ -494,10 +494,35 @@ class Store(LibraryState):
             version = self._version_row(db, ident, row['head_version_id'] if version_id is None else version_id)
             result = self.public_row(row)
             result.update({key: version[key] for key in ('title', 'description', 'sha256', 'conversation_count', 'git_commit')})
+            if row['prompt_meta'] is not None:
+                result.update(self._stars(db, ident, user_id))
             result.update(version=self._version_metadata(version), upstream=self._upstream(db, row, user_id))
         return result
 
-    def list_packages(self, user_id=None, query='', platform=None, *, kind=None, mine=False, tag=None):
+    @staticmethod
+    def _stars(db, ident, user_id):
+        row = db.execute("""SELECT count(*) AS stars, max(user_id=?) AS starred
+                           FROM prompt_stars WHERE package_id=?""", (user_id, ident)).fetchone()
+        return {'stars': row['stars'], 'starred': bool(row['starred'])}
+
+    def set_star(self, ident, user_id, starred):
+        if type(starred) is not bool:
+            raise ValueError('starred 需要布尔值')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = self._package_row(db, ident, user_id)
+            if not row['prompt_meta']:
+                raise FileNotFoundError('提示词不存在或无权访问')
+            if starred:
+                db.execute('INSERT OR IGNORE INTO prompt_stars VALUES (?,?,?)', (ident, user_id, int(time.time())))
+            else:
+                db.execute('DELETE FROM prompt_stars WHERE package_id=? AND user_id=?', (ident, user_id))
+            return self._stars(db, ident, user_id)
+
+    def list_packages(self, user_id=None, query='', platform=None, *, kind=None, mine=False,
+                      tag=None, starred=False, sort='recent'):
+        if sort not in ('recent', 'hot', 'stars') or (kind != 'prompt' and (starred or sort != 'recent')):
+            raise ValueError('请选择有效的提示词筛选或排序方式')
         if kind not in (None, 'prompt', 'conversation'):
             raise ValueError('未知的仓库类型')
         if tag is not None and (kind != 'prompt' or len(tag) > 32):
@@ -505,22 +530,37 @@ class Store(LibraryState):
         selected_platform = normalize_platform(platform) if platform is not None else None
         with self.db() as db:
             db.execute('BEGIN')
-            rows = db.execute("""SELECT p.*,u.username AS author,head.created_at AS updated_at,
+            rows = db.execute("""WITH popularity AS (
+                SELECT s.package_id, count(*) AS stars, max(s.user_id=?) AS starred,
+                    sum(s.starred_at>=? AND s.user_id<>repo.owner_id) AS weekly
+                FROM prompt_stars s JOIN packages repo ON repo.id=s.package_id
+                WHERE ? AND repo.deleted=0 AND (repo.visibility='public' OR repo.owner_id=?)
+                GROUP BY s.package_id)
+                SELECT p.*,u.username AS author,head.created_at AS updated_at,
+                coalesce(pop.stars,0) AS stars, coalesce(pop.starred,0) AS starred,
+                coalesce(pop.weekly,0) AS weekly,
                 (SELECT count(*) FROM package_versions v WHERE v.package_id=p.id) AS version_count
                 FROM packages p JOIN users u ON u.id=p.owner_id
-                JOIN package_versions head ON head.id=p.head_version_id WHERE p.deleted=0
+                JOIN package_versions head ON head.id=p.head_version_id
+                LEFT JOIN popularity pop ON pop.package_id=p.id
+                WHERE p.deleted=0 AND (?=0 OR pop.starred=1)
+                AND (?<>'hot' OR (p.visibility='public' AND pop.weekly>0))
                 AND (? IS NULL OR (p.prompt_meta IS NOT NULL)=?)
                 AND (?=0 OR p.owner_id=?)
                 AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(p.prompt_meta,'$.tags') WHERE value=? COLLATE NOCASE))
                 AND (p.visibility='public' OR p.owner_id=?) AND instr(lower(p.search_text),lower(?))>0
                 AND (? IS NULL OR EXISTS (SELECT 1 FROM package_platforms c WHERE c.package_id=p.id AND c.platform=?))
-                ORDER BY CASE WHEN ? THEN head.created_at ELSE p.created_at END DESC LIMIT 200""",
-                (kind, kind == 'prompt', mine, user_id, tag, tag, user_id, query[:200],
-                 selected_platform, selected_platform, kind == 'prompt')).fetchall()
+                ORDER BY CASE WHEN ?='hot' THEN pop.weekly END DESC,
+                    CASE WHEN ? IN ('hot','stars') THEN coalesce(pop.stars,0) END DESC,
+                    CASE WHEN ? THEN head.created_at ELSE p.created_at END DESC, p.id LIMIT 200""",
+                (user_id, int(time.time()) - 7 * 86400, kind != 'conversation', user_id, starred, sort,
+                 kind, kind == 'prompt', mine, user_id, tag, tag, user_id, query[:200],
+                 selected_platform, selected_platform, sort, sort, kind == 'prompt')).fetchall()
             categories = self._indexed_platforms(db, [row['id'] for row in rows])
             return [{**self.public_row(row), 'upstream': self._upstream(db, row, user_id),
                      'platforms': categories[row['id']],
-                     **({'prompt': json.loads(row['prompt_meta']), 'updated_at': row['updated_at']}
+                     **({'prompt': json.loads(row['prompt_meta']), 'updated_at': row['updated_at'],
+                         'stars': row['stars'], 'starred': bool(row['starred']), 'weekly_stars': row['weekly']}
                         if row['prompt_meta'] else {})} for row in rows]
 
     def get(self, ident, user_id=None):
@@ -593,6 +633,7 @@ class Store(LibraryState):
             db.execute('BEGIN IMMEDIATE')
             self._owned(db, ident, user_id)
             self._remove_git_ref(ident)
+            db.execute('DELETE FROM prompt_stars WHERE package_id=?', (ident,))
             changed = db.execute('UPDATE packages SET deleted=1 WHERE id=? AND owner_id=? AND deleted=0', (ident, user_id)).rowcount
             if not changed:
                 raise FileNotFoundError('对话库不存在或无权操作')

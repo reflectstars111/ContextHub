@@ -25,6 +25,14 @@
 }
 ```
 
+## 收藏和热门榜
+
+提示词卡片和详情页都可收藏或取消收藏。登录后选择「我的收藏」查看仍有权访问的仓库。一个账号对同一仓库只计一次，修改版本不清空收藏。页面展示总数，不公开收藏者名单。
+
+- `POST /api/packages/{id}/star` 接收 `{"starred":true}` 或 `{"starred":false}`。重复设置同一状态不会更改计数或刷新收藏时间。
+- `GET /api/packages?kind=prompt&starred=1` 只列出本人收藏。可搭配 `sort=stars` 按总收藏数排序，或用 `sort=hot` 查看本周热门。
+- 热门榜只显示公开提示词。按最近七天内收藏且仍保留收藏的非作者账号数降序排列，排除零票。相同时先比较总收藏数，再比较最新版本时间。
+
 ## 验证
 
 在项目根目录运行 `python -m unittest tests.test_prompts -v`。浏览器验收脚本需要可选的 Python Playwright 和 Chromium，运行 `python scripts/verify_prompts_web.py`。使用已安装的 Chrome 时可在 PowerShell 中先设置 `$env:CHROME_CHANNEL = 'chrome'`。脚本使用临时 Hub 和合成内容，验证剪贴板、版本比较、恢复、草稿冲突、筛选、对话提取和移动端布局。

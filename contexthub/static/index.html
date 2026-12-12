@@ -42,10 +42,12 @@
           </div>
           <form id="prompt-filters" role="search">
             <input type="search" id="prompt-search" class="text-input" aria-label="搜索提示词" maxlength="200" placeholder="搜索标题、描述、正文或标签">
-            <select id="prompt-scope" class="text-input" aria-label="提示词范围"><option value="0">全部可见</option><option value="1">我的提示词</option></select>
+            <select id="prompt-scope" class="text-input" aria-label="提示词范围"><option value="0">全部可见</option><option value="1">我的提示词</option><option value="starred">我的收藏</option></select>
+            <select id="prompt-sort" class="text-input" aria-label="提示词排序"><option value="recent">最近更新</option><option value="hot">本周热门</option><option value="stars">收藏最多</option></select>
             <button class="button" type="submit">搜索</button>
           </form>
-          <div class="prompt-summary"><h2>最近更新 <span class="count-label" id="prompt-count"></span></h2><button class="platform-badge" id="prompt-tag-filter" hidden></button></div>
+          <div class="prompt-summary"><h2><span id="prompt-order">最近更新</span> <span class="count-label" id="prompt-count"></span></h2><button class="platform-badge" id="prompt-tag-filter" hidden></button></div>
+          <p class="field-help" id="prompt-ranking" hidden>仅展示最近 7 天获得新收藏的公开提示词，按仍在收藏的其他用户数排名。同分时按总收藏数、更新时间排序。</p>
           <div id="prompt-list" aria-live="polite"></div>
         </section>
         <section id="local-view" class="view" hidden aria-labelledby="local-title">
@@ -61,7 +63,7 @@
           <div id="inspect-result" hidden></div><div id="import-receipt" hidden></div>
         </section>
         <section id="reader-view" class="view" hidden aria-labelledby="reader-title">
-          <button class="back-button" id="reader-back">← 返回对话库</button><div class="reader-heading"><div><div class="eyebrow" id="reader-eyebrow">CONVERSATION</div><div class="repository-name"><span id="reader-owner"></span><span class="repository-slash" aria-hidden="true">/</span><h1 id="reader-title"></h1><span id="repository-visibility" class="visibility-badge"></span></div><p id="reader-description"></p><div class="metadata-row" id="reader-metadata"></div></div><div class="reader-primary-actions"><button class="button button-primary" id="repository-codex-action" disabled>在本机 Codex 中继续</button><button class="button button-secondary" id="download-package">下载完整对话包</button><button class="button button-secondary" id="repository-restore-action" disabled>恢复所选代码</button><button class="button button-danger-quiet" id="delete-package" hidden>删除</button></div></div>
+          <button class="back-button" id="reader-back">← 返回对话库</button><div class="reader-heading"><div><div class="eyebrow" id="reader-eyebrow">CONVERSATION</div><div class="repository-name"><span id="reader-owner"></span><span class="repository-slash" aria-hidden="true">/</span><h1 id="reader-title"></h1><span id="repository-visibility" class="visibility-badge"></span></div><p id="reader-description"></p><div class="metadata-row" id="reader-metadata"></div></div><div class="reader-primary-actions"><button class="button button-primary" id="repository-codex-action" disabled>在本机 Codex 中继续</button><span id="prompt-star" hidden></span><button class="button button-secondary" id="download-package">下载完整对话包</button><button class="button button-secondary" id="repository-restore-action" disabled>恢复所选代码</button><button class="button button-danger-quiet" id="delete-package" hidden>删除</button></div></div>
           <nav class="repository-navigation" id="repository-navigation" aria-label="仓库导航">
             <a href="#conversation-section" class="repository-nav-item active" data-repository-section="conversation-section" aria-current="location"><span aria-hidden="true">▤</span> 对话</a>
             <a href="#code-browser-panel" class="repository-nav-item" data-repository-section="code-browser-panel"><span aria-hidden="true">⌘</span> 代码</a>
