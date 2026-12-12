@@ -18,6 +18,7 @@ function promptTags(tags, filter = false) {
   return box;
 }
 function resetPromptLibrary() {
+  resetEvaluation();
   promptLibrary.request++;
   promptLibrary.tag = "";
   $("prompt-filters").reset();
@@ -214,7 +215,11 @@ function renderPromptWorkbench(template, preserveInputs = false) {
     panel.append(fields, node("h2", "", "实时预览"));
   } else heading.lastChild.remove();
   const footer = node("div", "prompt-row");
-  footer.append(status, copy);
+  footer.append(status);
+  if (state.reader.kind === "hub") {
+    footer.append(action("对比模型", "button button-secondary", () => openEvaluation(copy.disabled ? "" : output.textContent)));
+  }
+  footer.append(copy);
   panel.append(output, footer);
   preview();
 }
@@ -249,6 +254,7 @@ function promptDiff(before, after) {
 }
 
 function configurePromptReader(data) {
+  resetEvaluation();
   const prompt = isPrompt(data);
   $("reader-view").classList.toggle("prompt-reader", prompt);
   $("prompt-star").hidden = !prompt || data.kind !== "hub";
@@ -297,6 +303,7 @@ function restorePromptFields(source) {
   showStatus("历史内容已载入最新版本的私有草稿。请预览差异，确认后另存为新版本。");
 }
 function bindPromptEvents() {
+  bindEvaluationEvents();
   for (const button of $("prompt-examples").querySelectorAll("button")) {
     button.addEventListener("click", () => applyPromptExample(button.dataset.example));
   }

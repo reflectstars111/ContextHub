@@ -41,6 +41,11 @@ def parser():
         if action == 'login':
             command.add_argument('--username', required=True)
             command.add_argument('--password-stdin', action='store_true', help='从标准输入读取一行密码')
+    command = sub.add_parser('eval', help='用两个本机模型运行网页导出的提示词测试用例')
+    command.add_argument('file')
+    command.add_argument('--model', action='append', required=True, help='指定两次，分别选择一个模型')
+    command.add_argument('--port', type=int, default=11434, help='本机兼容服务端口')
+    command.add_argument('--output', required=True, help='新建 JSON 结果文件，不覆盖已有文件')
     command = sub.add_parser('init', help='初始化本地对话库')
     command.add_argument('directory', nargs='?', default='.')
     command.add_argument('--title', default='我的对话库')
@@ -477,6 +482,9 @@ def _pull(ws):
 
 
 def run(args):
+    if args.action == 'eval':
+        from .evaluation import evaluate
+        return evaluate(Path(args.file), args.model, args.port, Path(args.output))
     if args.action == 'auth':
         client = HubClient(_hub(args.hub))
         if args.auth_action == 'login':
@@ -582,6 +590,8 @@ def _print_status(value):
 def _display(args, value):
     if args.json:
         print(json.dumps(value, ensure_ascii=False, indent=2))
+    elif args.action == 'eval':
+        print(_safe(f"已完成两个模型的评测，结果保存在 {value['output']}，可在原提示词版本的「对比模型」中导入。"))
     elif args.action == 'auth':
         user = value.get('user')
         print(_safe(f"{value.get('hub', _hub(args.hub))}：已登录 {user['username']}" if user else '已退出登录' if args.auth_action == 'logout' else '尚未登录；使用 ctx auth login --username 用户名'))

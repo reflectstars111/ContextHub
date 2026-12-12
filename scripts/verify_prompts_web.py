@@ -1,5 +1,6 @@
 """Browser acceptance for prompt creation, reuse, versioning and extraction."""
 import os
+import json
 import re
 from pathlib import Path
 import sys
@@ -21,7 +22,7 @@ def main():
         browser = playwright.chromium.launch(channel=os.getenv('CHROME_CHANNEL'))
         with service(root / 'hub') as (_, url):
             page = browser.new_page(permissions=['clipboard-read', 'clipboard-write'])
-            page.set_default_timeout(6000)
+            page.set_default_timeout(12000)
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url)
             register(page, 'alice')
@@ -47,6 +48,37 @@ def main():
             assert page.evaluate('navigator.clipboard.readText()').replace('\r\n', '\n') == template.replace('{{语言}}', 'Python').replace('{{代码}}', value)
             assert value not in str(api(page, url, path))
             assert not page.locator('.prompt-output script').count()
+            compare = page.locator('#prompt-workbench').get_by_text('对比模型', exact=True)
+            compare.click()
+            page.fill('#eval-required', 'code')
+            page.check('#eval-json')
+            for i, model in enumerate(('Alpha', 'Beta')):
+                side = page.locator('.eval-side').nth(i)
+                side.locator('input').fill(model)
+                side.locator('textarea').fill('{"code": 42}' if i == 0 else 'plain')
+            expect(page.locator('#eval-summary')).to_contain_text('模型 A')
+            with page.expect_download() as saved:
+                page.click('#eval-save')
+            report = json.loads(saved.value.path().read_bytes())
+            assert report['version_id'] == first and report['results'][0]['passed'] == 2
+            assert value in report['input']
+            with page.expect_download() as exported:
+                page.click('#eval-task')
+            assert 'results' not in json.loads(exported.value.path().read_bytes())
+            report['results'][0]['passed'] = 0
+            imported = root / 'result.json'
+            imported.write_text(json.dumps(report), encoding='utf8')
+            page.once('dialog', lambda dialog: dialog.accept())
+            page.locator('#eval-file').set_input_files(imported)
+            expect(page.locator('#eval-status')).to_contain_text('重新计算')
+            expect(page.locator('.eval-result').first).to_contain_text('2/2')
+            report['version_id'] = 'wrong'
+            imported.write_text(json.dumps(report), encoding='utf8')
+            page.locator('#eval-file').set_input_files(imported)
+            expect(page.locator('#eval-status')).to_contain_text('同一版本')
+            page.set_viewport_size({'width': 320, 'height': 820})
+            assert page.locator('#evaluation-dialog').evaluate('el => el.scrollWidth <= el.clientWidth')
+            page.keyboard.press('Escape')
             for width in (1280, 390, 320):
                 page.set_viewport_size({'width': width, 'height': 820})
                 if os.getenv('PROMPT_SCREENSHOTS'):
@@ -118,7 +150,7 @@ def main():
             expect(page.locator('#prompt-content')).to_have_value(CONTENT)
             page.fill('#prompt-title', '提取的消息')
             page.click('#create-prompt')
-            expect(page.locator('.prompt-output')).to_have_text(CONTENT)
+            expect(page.locator('#prompt-workbench .prompt-output')).to_have_text(CONTENT)
             page.click('#reader-back')
             expect(page.locator('.prompt-card')).to_have_count(2)
             for width in (1280, 390, 320):

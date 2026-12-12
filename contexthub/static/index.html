@@ -15,6 +15,7 @@
   <script src="/code-browser.js" defer></script>
   <script src="/codex-open.js" defer></script>
   <link rel="stylesheet" href="/prompts.css">
+  <script src="/evaluations.js" defer></script>
   <script src="/prompts.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
@@ -163,6 +164,37 @@ ctx commit -m "记录当前实现"</pre><p id="repository-restore-guide">先登�
         <p class="field-help">下载公开或私有项目均需终端登录。使用网站账户执行以下命令；未注册时先在网站创建账户。网页登录与终端登录分别保存。</p>
         <pre id="codex-open-login-command" class="terminal-command"></pre>
       </details>
+    </div>
+  </dialog>
+  <dialog id="evaluation-dialog" aria-labelledby="eval-heading">
+    <div class="dialog-body">
+      <button type="button" class="dialog-close" data-close="evaluation-dialog" aria-label="关闭">×</button>
+      <h2 id="eval-heading">对比模型</h2>
+      <p class="subtle" id="eval-version"></p>
+      <p class="field-help">向两个模型发送下方同一份输入，再粘贴各自的回答。此页只在本地检查和评分。切换版本或刷新前请导出结果。</p>
+      <details id="eval-source"><summary>查看本次输入</summary><pre id="eval-input" class="prompt-output"></pre></details>
+      <div class="version-actions">
+        <button class="button button-small" id="eval-copy">复制输入</button>
+        <button class="button button-small" id="eval-task">导出测试用例</button>
+        <button class="button button-small" id="eval-load">导入结果</button>
+        <input type="file" id="eval-file" accept=".json" hidden>
+      </div>
+      <details><summary>用 ctx 在本机运行两个模型</summary>
+        <p class="field-help">导出用例后，将 MODEL_A、MODEL_B 换成本机服务提供的模型名。默认请求 127.0.0.1:11434 的 /v1/chat/completions 接口。运行完成后导入 result.json。</p>
+        <pre class="prompt-output">ctx eval case.json --model MODEL_A --model MODEL_B --output result.json</pre>
+      </details>
+      <div class="eval-rules">
+        <label class="field-label">必须包含（每行一项）<textarea id="eval-required" class="text-input" rows="2" maxlength="1000"></textarea></label>
+        <label class="field-label">不能出现（每行一项）<textarea id="eval-excluded" class="text-input" rows="2" maxlength="1000"></textarea></label>
+      </div>
+      <label><input type="checkbox" id="eval-json"> 回答须为有效 JSON</label>
+      <div id="eval-models"></div>
+      <div class="prompt-row">
+        <strong id="eval-summary" aria-live="polite"></strong>
+        <button class="button button-primary" id="eval-save">导出评测结果</button>
+      </div>
+      <p class="field-help">规则按原文区分大小写，每项独立计数。人工评分单独记录。文件包含完整输入与回答，请妥善保管。</p>
+      <p id="eval-status" role="status"></p>
     </div>
   </dialog>
   <dialog id="prompt-dialog" aria-labelledby="prompt-heading">

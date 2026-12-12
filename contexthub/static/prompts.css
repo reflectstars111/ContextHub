@@ -56,3 +56,15 @@ button.platform-badge:hover { color: #fff; background: var(--blue); }
   #prompt-search { flex-basis: 100%; }
   #prompt-scope, #prompt-sort { flex: 1; min-width: 0; }
 }
+
+#evaluation-dialog { width: 960px; font-size: 13px; overflow-wrap: anywhere; }
+#evaluation-dialog details { margin-block: 14px; }
+#evaluation-dialog summary { color: var(--blue); cursor: pointer; }
+#evaluation-dialog .field-label { color: var(--ink); margin-top: 12px; font-size: 13px; }
+#evaluation-dialog .text-input { display: block; margin-top: 6px; resize: vertical; }
+#eval-models, .eval-rules { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-bottom: 16px; }
+#eval-models { margin-top: 16px; }
+.eval-side { padding: 4px 16px 16px; background: #f6f8fa; border: 1px solid var(--line); border-radius: 8px; }
+.eval-result, #eval-status { margin-top: 12px; color: var(--muted); }
+#eval-status { color: var(--blue); }
+@media (max-width: 640px) { #eval-models, .eval-rules { grid-template-columns: minmax(0,1fr); gap: 8px; } }
