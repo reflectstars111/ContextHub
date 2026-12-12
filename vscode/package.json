@@ -1,0 +1,82 @@
+{
+  "name": "contexthub-prompts",
+  "displayName": "ContextHub 提示词库",
+  "description": "查找版本化提示词、填写变量，将选中文本保存到私有提示词库。",
+  "publisher": "reflectstars111",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/reflectstars111/ContextHub.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "contexthub.insert",
+        "title": "插入提示词",
+        "category": "ContextHub"
+      },
+      {
+        "command": "contexthub.copy",
+        "title": "复制提示词",
+        "category": "ContextHub"
+      },
+      {
+        "command": "contexthub.save",
+        "title": "将选中文本保存为私有提示词",
+        "category": "ContextHub"
+      },
+      {
+        "command": "contexthub.browse",
+        "title": "在网页打开固定版本",
+        "category": "ContextHub"
+      },
+      {
+        "command": "contexthub.login",
+        "title": "登录",
+        "category": "ContextHub"
+      },
+      {
+        "command": "contexthub.logout",
+        "title": "退出登录",
+        "category": "ContextHub"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "contexthub.save",
+          "when": "editorHasSelection",
+          "group": "contexthub"
+        },
+        {
+          "command": "contexthub.insert",
+          "when": "!editorReadonly",
+          "group": "contexthub"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "ContextHub",
+      "properties": {
+        "contexthub.origin": {
+          "type": "string",
+          "default": "https://contexthub.reflectstars.dev",
+          "scope": "application",
+          "description": "Hub 的 HTTPS 根地址。本机调试可使用 http://127.0.0.1:8765。"
+        }
+      }
+    }
+  }
+}

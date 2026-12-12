@@ -48,6 +48,16 @@ class DistributionHTTPTests(unittest.TestCase):
     tearDown = helpers.ServerTests.tearDown
     request = helpers.ServerTests.request
 
+    def test_vsix_matches_extension_sources(self):
+        status, data = self.request('GET', '/contexthub-prompts.vsix', auth=False)
+        self.assertEqual(status, 200)
+        source = Path(__file__).resolve().parents[1] / 'vscode'
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for name in ('client.js', 'extension.js', 'package.json'):
+                self.assertEqual(archive.read('extension/' + name).decode().splitlines(),
+                                 (source / name).read_text(encoding='utf8').splitlines())
+            self.assertFalse(any(name.startswith('extension/test/') for name in archive.namelist()))
+
     def test_public_install_guide_archive_and_checksum(self):
         for path in ('/cli', '/cli.css', '/install-ctx.ps1'):
             status, body = self.request('GET', path, auth=False)

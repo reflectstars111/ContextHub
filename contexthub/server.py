@@ -397,6 +397,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {'error': f'操作未完成（{type(exc).__name__}），请查看终端诊断或稍后重试'})
 
     def _static(self, path):
+        if path == '/contexthub-prompts.vsix':
+            return self._send(200, (STATIC / 'contexthub-prompts.vsix').read_bytes(),
+                              'application/octet-stream',
+                              {'Content-Disposition': 'attachment; filename="contexthub-prompts.vsix"'})
         if path == '/install-ctx.ps1':
             return self._send(200, (STATIC / 'install-ctx.ps1').read_bytes(),
                               'text/plain; charset=utf-8',
