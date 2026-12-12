@@ -48,6 +48,17 @@ class DistributionHTTPTests(unittest.TestCase):
     tearDown = helpers.ServerTests.tearDown
     request = helpers.ServerTests.request
 
+    def test_hub_entrypoint_assets(self):
+        status, page = self.request('GET', '/', auth=False)
+        self.assertEqual(status, 200)
+        for path, markers in (('/hub.css', (b'.catalog-heading', b'.prompt-variables', b'.reader-layout')),
+                              ('/hub.js', (b'function loadPrompts(', b'function loadPackages('))):
+            self.assertIn(path.encode(), page)
+            status, asset = self.request('GET', path, auth=False)
+            self.assertEqual(status, 200)
+            for marker in markers:
+                self.assertIn(marker, asset)
+
     def test_vsix_matches_extension_sources(self):
         status, data = self.request('GET', '/contexthub-prompts.vsix', auth=False)
         self.assertEqual(status, 200)

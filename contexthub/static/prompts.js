@@ -34,7 +34,7 @@ function starButton(pack) {
     try { await toggleStar(pack.id, !pack.starred); }
     finally { button.disabled = false; }
   }));
-  button.textContent = (pack.starred ? "★ 已收藏 " : "☆ 收藏 ") + (pack.stars || 0);
+  button.append(uiIcon("star"), (pack.starred ? "已收藏 " : "收藏 ") + (pack.stars || 0));
   button.setAttribute("aria-pressed", String(Boolean(pack.starred)));
   return button;
 }
@@ -68,24 +68,31 @@ async function loadPrompts() {
   $("prompt-count").textContent = packages.length === 200 ? "最近 200 条" : packages.length;
   if (!packages.length) {
     const filtered = q || tag || scope !== "0" || sort !== "recent";
-    empty(list, sort === "hot" ? "暂无符合条件的热门提示词" : scope === "starred" ? "没有匹配的收藏" : filtered ? "没有匹配的提示词" : "保存你的第一条提示词",
-      filtered ? "试试其他关键词，或清空筛选条件。" : "直接新建模板，或在对话中的用户消息旁选择「存为提示词」。",
-      filtered ? "清空筛选" : "新建提示词", filtered ? () => {
+    if (!filtered) {
+      showPromptStarters(list);
+      return;
+    }
+    empty(list, sort === "hot" ? "暂无符合条件的热门提示词" : scope === "starred" ? "没有匹配的收藏" : "没有匹配的提示词",
+      "试试其他关键词，或清空筛选条件。", "清空筛选", () => {
         promptLibrary.tag = ""; $("prompt-filters").reset(); perform(loadPrompts);
-      } : () => openPrompt());
+      });
     return;
   }
   for (const [index, pack] of packages.entries()) {
     const card = node("article", "prompt-card");
     const header = node("div", "prompt-row");
+    const privatePrompt = pack.visibility === "private";
     if (sort === "hot") header.append(node("span", "prompt-rank", "#" + (index + 1) + " · 本周 +" + pack.weekly_stars));
     header.append(node("span", "prompt-owner", pack.author),
-      node("span", "visibility-badge", pack.visibility === "private" ? "私有" : "公开"), starButton(pack));
+      node("span", privatePrompt ? "visibility-badge private" : "visibility-badge", privatePrompt ? "私有" : "公开"), starButton(pack));
     const title = node("h3");
     title.append(action(pack.title, "card-title", () => perform(() => loadPackage(pack.id))));
     card.append(header, title);
     if (pack.description) card.append(node("p", "prompt-description", pack.description));
-    card.append(node("pre", "prompt-excerpt", pack.prompt.excerpt), promptTags(pack.prompt.tags, true));
+    const excerpt = node("pre", "prompt-excerpt");
+    const parts = pack.prompt.excerpt.split(/(\{\{[^{}\n]{1,80}\}\})/g);
+    parts.forEach((part, i) => excerpt.append(i % 2 ? node("mark", "", part) : part));
+    card.append(excerpt, promptTags(pack.prompt.tags, true));
     const footer = node("div", "prompt-row");
     footer.append(node("span", "subtle", "v" + pack.version_count + " · " + formatDate(pack.updated_at)),
       action("使用模板 →", "text-button", () => perform(() => loadPackage(pack.id, pack.head_version_id))));
@@ -108,6 +115,26 @@ const promptExamples = {
     content: "请使用 {{测试框架}} 为下面的代码补充测试。\n先列出正常流程、边界值和异常输入的预期结果，再给出可运行的测试及执行命令。沿用现有接口，避免依赖真实网络或外部服务。\n\n{{待测代码}}"
   }
 };
+function showPromptStarters(list) {
+  $("prompt-order").textContent = "从模板开始";
+  $("prompt-count").textContent = "";
+  const starters = [
+    ["review", "code", "检查代码变更，按严重程度列出问题和修复建议。"],
+    ["debug", "debug", "结合运行环境和日志，定位原因并验证。"],
+    ["test", "test", "生成覆盖正常、边界和异常情况的测试。"],
+  ];
+  for (const [key, icon, summary] of starters) {
+    const card = action("", "starter-card", () => openPrompt("", key));
+    card.dataset.starter = key;
+    const symbol = node("span", "card-icon");
+    symbol.append(uiIcon(icon));
+    const link = node("span", "starter-link", "使用模板");
+    link.append(uiIcon("arrow"));
+    card.append(symbol, node("strong", "", promptExamples[key].title), node("span", "starter-summary", summary), link);
+    list.append(card);
+  }
+  list.append(node("p", "starter-hint", "也可以在对话中选择「存为提示词」，保存常用指令。"));
+}
 function applyPromptExample(key) {
   const example = promptExamples[key];
   if (["title", "content", "tags"].some(field => $("prompt-" + field).value.trim())
@@ -116,10 +143,11 @@ function applyPromptExample(key) {
   $("prompt-content").focus();
 }
 
-function openPrompt(content = "") {
+function openPrompt(content = "", example = null) {
   if (!state.user) {
     openAuth("prompt");
     state.authIntent.promptContent = content;
+    state.authIntent.example = example;
     return;
   }
   $("prompt-form").reset();
@@ -131,6 +159,7 @@ function openPrompt(content = "") {
     ? "仅复制这条消息的正文。请先检查并编辑，再保存到自己的提示词库。"
     : "新建仓库默认仅自己可见。保存后可在设置中公开分享。";
   $("prompt-dialog").showModal();
+  if (example) applyPromptExample(example);
 }
 async function createPrompt(event) {
   event.preventDefault();
@@ -202,25 +231,30 @@ function renderPromptWorkbench(template, preserveInputs = false) {
     });
   }
   if (names.size) {
-    panel.append(node("p", "subtle", "试填内容只在当前页面使用，不上传、不写入版本。"));
+    const form = node("div", "prompt-inputs");
+    form.append(heading, node("p", "subtle", "试填内容仅在本页使用，不上传、不写入版本。"), fields);
+    panel.append(form);
     for (const name of names.keys()) {
       const label = node("label", "field-label", name);
       const input = node("textarea", "text-input");
       input.dataset.variable = name;
       input.value = previous.get(name) || "";
+      input.placeholder = "填写" + name;
       input.rows = 2; input.maxLength = 100000; input.autocomplete = "off"; input.spellcheck = false;
       input.addEventListener("input", preview);
       label.append(input); fields.append(label); inputs.set(name, input);
     }
-    panel.append(fields, node("h2", "", "实时预览"));
   } else heading.lastChild.remove();
+  const result = node("div", "prompt-preview");
+  result.append(names.size ? node("h2", "", "实时预览") : heading);
   const footer = node("div", "prompt-row");
   footer.append(status);
   if (state.reader.kind === "hub") {
     footer.append(action("对比模型", "button button-secondary", () => openEvaluation(copy.disabled ? "" : output.textContent)));
   }
   footer.append(copy);
-  panel.append(output, footer);
+  result.append(output, footer);
+  panel.append(result);
   preview();
 }
 
@@ -264,7 +298,9 @@ function configurePromptReader(data) {
   $("prompt-workbench").replaceChildren();
   $("code-browser-panel").hidden = prompt;
   $("prompt-draft-fields").hidden = !prompt;
-  document.querySelector('[data-repository-section="conversation-section"]').lastChild.textContent = prompt ? " 提示词" : " 对话";
+  const tab = document.querySelector('[data-repository-section="conversation-section"]');
+  tab.querySelector("span").replaceChildren(uiIcon(prompt ? "spark" : "chat"));
+  tab.lastChild.textContent = prompt ? " 提示词" : " 对话";
   document.querySelector('label[for="draft-title"]').textContent = prompt ? "提示词标题" : "对话库标题";
   $("history-hint").textContent = prompt ? "选择版本试用历史模板，或比较两次提交的内容。" : "每个版本保存同一份代码与对话。选择版本阅读，或比较两个版本的变化。";
   $("fork-title").textContent = $("fork-package").textContent = prompt ? "Fork 到我的提示词库" : "Fork 到我的对话库";

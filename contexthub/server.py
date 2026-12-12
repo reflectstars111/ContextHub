@@ -411,6 +411,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, cli_checksum().encode(), 'text/plain; charset=utf-8')
             return self._send(200, cli_archive(), 'application/octet-stream',
                               {'Content-Disposition': 'attachment; filename="ctx.pyz"'})
+        # Keep the first render to two asset requests on the bounded HTTP server.
+        if path == '/hub.css':
+            files = ('style.css', 'repository.css', 'prompts.css', 'catalog.css')
+            return self._send(200, b'\n'.join((STATIC / name).read_bytes() for name in files),
+                              'text/css; charset=utf-8')
+        if path == '/hub.js':
+            files = ('drafts.js', 'lifecycle.js', 'versions.js', 'contributions.js',
+                     'repository.js', 'code-browser.js', 'codex-open.js', 'evaluations.js',
+                     'prompts.js', 'app.js')
+            return self._send(200, b'\n;\n'.join((STATIC / name).read_bytes() for name in files),
+                              'text/javascript; charset=utf-8')
         allowed = {'/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/versions.js': 'versions.js', '/contributions.js': 'contributions.js', '/drafts.js': 'drafts.js', '/lifecycle.js': 'lifecycle.js', '/style.css': 'style.css', '/cli': 'cli.html', '/cli.css': 'cli.css'}
         allowed.update({'/prompts.js': 'prompts.js', '/prompts.css': 'prompts.css'})
         allowed['/evaluations.js'] = 'evaluations.js'

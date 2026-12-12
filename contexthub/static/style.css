@@ -1,16 +1,16 @@
 /* GitHub Primer-inspired neutral surfaces and blue actions. */
 :root {
-  --canvas: #fff;
+  --canvas: #f8f9fd;
   --surface: #fff;
-  --surface-subtle: #f6f8fa;
-  --surface-hover: #eaeef2;
-  --ink: #1f2328;
-  --muted: #59636e;
-  --line: #d1d9e0;
-  --accent: #0969da;
-  --accent-hover: #0550ae;
-  --accent-soft: #ddf4ff;
-  --accent-border: #54aeff;
+  --surface-subtle: #f6f7fc;
+  --surface-hover: #ebedf7;
+  --ink: #1e243d;
+  --muted: #606a84;
+  --line: #dee2ef;
+  --accent: #5349da;
+  --accent-hover: #4339bd;
+  --accent-soft: #eeedff;
+  --accent-border: #b5b3f6;
   --blue: var(--accent);
   --danger: #cf222e;
   --danger-soft: #ffebe9;

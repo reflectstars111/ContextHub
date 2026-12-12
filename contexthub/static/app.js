@@ -8,6 +8,35 @@ const state = {
   packageRequest: 0, sessionRequest: 0, uploadInspection: 0, readerRequest: 0,
 };
 
+const iconPaths = {
+  chat: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM7.5 9h9m-9 4h5",
+  terminal: "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM6 9l3 3-3 3m6 0h5",
+  plus: "M5 12h14M12 5v14",
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5",
+  spark: "M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6",
+  upload: "M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4",
+  code: "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
+  debug: "M6 11a6 6 0 1 1 12 0v4a6 6 0 1 1-12 0ZM6 10h12m-6 4v7M8 6 5 3m11 3 3-3M2 13h4m12 0h4M7 17l-4 3m14-3 4 3",
+  test: "M8 3h8m-6 0v6L3.8 18a2 2 0 0 0 1.7 3h13a2 2 0 0 0 1.7-3L14 9V3M7 14h10",
+  arrow: "M4 12h16m-6-6 6 6-6 6",
+  branch: "M6 8v8M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM18 8q0 7-10 9",
+  history: "M3 5v5h5M3 10a9 9 0 1 1 1 7m8-10v5l3 2",
+  settings: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  star: "m12 2 3.1 6.4 7 .9-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-.9Z",
+};
+function uiIcon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "ui-icon");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", iconPaths[name]);
+  svg.append(path);
+  return svg;
+}
+for (const el of document.querySelectorAll("[data-icon]")) el.prepend(uiIcon(el.dataset.icon));
+
 function node(tag, className, text) {
   const item = document.createElement(tag);
   if (className) item.className = className;
@@ -211,7 +240,9 @@ function renderWarnings(container, data) {
 function empty(container, title, description, buttonText, handler) {
   container.replaceChildren();
   const box = node("div", "empty-state");
-  box.append(node("span", "empty-symbol", "◇"), node("h2", "", title), node("p", "", description));
+  const symbol = node("span", "card-icon");
+  symbol.append(uiIcon(handler === openUpload ? "upload" : "search"));
+  box.append(symbol, node("h2", "", title), node("p", "", description));
   if (buttonText) box.append(action(buttonText, "button button-secondary", handler));
   container.append(box);
 }
@@ -242,15 +273,16 @@ function navigate(view, preserveURL = false) {
 function configureNavigation() {
   const nav = $("nav-list");
   nav.replaceChildren();
-  const entries = state.mode === "connector" ? [["local", "▤", "本地会话"], ["import", "↓", "导入对话包"]] : [["library", "▦", "对话库"], ["prompts", "✦", "提示词库"]];
+  const entries = state.mode === "connector" ? [["local", "terminal", "本地会话"], ["import", "upload", "导入对话包"]] : [["library", "chat", "对话库"], ["prompts", "spark", "提示词库"]];
   for (const [view, icon, title] of entries) {
     const button = action("", "nav-item", () => { clearStatus(); navigate(view); });
     button.dataset.view = view;
-    button.append(node("span", "nav-icon", icon), node("span", "", title));
+    button.append(uiIcon(icon), node("span", "", title));
     nav.append(button);
   }
+  document.body.classList.toggle("hub", state.mode === "hub");
   $("mode-label").textContent = state.mode === "connector" ? "本地 Codex 连接器" : "提示词与对话版本管理";
-  $("boundary-note").textContent = state.mode === "connector" ? "仅连接本机 Codex。令牌保存在此标签页，内容不会自动上传。" : "Hub 保存你主动上传的对话文件。来源分类不代表平台认证，也不保证原平台回导。";
+  $("boundary-note").textContent = state.mode === "connector" ? "仅连接本机 Codex。令牌保存在此标签页，内容不会自动上传。" : "对话来源由上传者标注，未经平台认证，不保证能导回原平台。";
   $("account-button").hidden = state.mode === "connector";
 }
 function updateAccount(session) {
@@ -290,10 +322,17 @@ async function loadPackages() {
       const footer = node("div", "card-bottom");
       const author = node("span", "card-author");
       const username = typeof pack.author === "object" ? pack.author.username : pack.author;
-      heading.append(node("span", "card-icon", "▤"), node("span", "repository-row-owner", `${username || "未知作者"} / `), action(pack.title || "未命名对话包", "card-title", () => perform(() => loadPackage(pack.id))), node("span", `visibility-badge${pack.visibility === "private" ? " private" : ""}`, pack.visibility === "private" ? "私有" : "公开"));
+      const symbol = node("span", "card-icon");
+      symbol.append(uiIcon("chat"));
+      const title = action(pack.title || "未命名对话包", "card-title", () => perform(() => loadPackage(pack.id)));
+      heading.append(title, node("span", `visibility-badge${pack.visibility === "private" ? " private" : ""}`, pack.visibility === "private" ? "私有" : "公开"));
       author.append(node("span", "author-avatar", (username || "?").slice(0, 1).toUpperCase()), node("span", "", username || "未知作者"));
-      footer.append(author, node("span", "", `${pack.conversation_count ?? "—"} 段对话${pack.version_count ? ` · ${pack.version_count} 个版本` : ""} · ${formatDate(pack.created_at)}`));
-      card.append(heading, node("p", "card-description", pack.description || "这个对话包还没有描述。"), platformBadges(pack.platforms), footer);
+      footer.append(author, node("span", "", `${pack.conversation_count ?? "—"} 段对话`));
+      if (pack.version_count) footer.append(node("span", "", `${pack.version_count} 个版本`));
+      footer.append(node("span", "", formatDate(pack.created_at)), platformBadges(pack.platforms));
+      const body = node("div", "card-details");
+      body.append(heading, node("p", "card-description", pack.description || "这个对话包还没有描述。"), footer);
+      card.append(symbol, body, uiIcon("arrow"));
       grid.append(card);
     }
   } finally { if (request === state.packageRequest) $("package-grid").removeAttribute("aria-busy"); }
@@ -718,7 +757,14 @@ function setAuthMode(mode) {
   $("auth-title").textContent = registering ? "创建你的工作空间" : "欢迎回来";
   const downloading = state.authIntent && state.authIntent.next === "download";
   const transfer = downloading && state.authIntent.download.operation === "copy" ? "复制" : "下载";
-  $("auth-description").textContent = downloading ? `${registering ? "注册" : "登录"}后将继续${transfer}「${state.authIntent.download.filename}」。公开内容可以直接阅读，内容导出需要账户。` : state.authIntent && state.authIntent.next === "fork" ? `${registering ? "注册" : "登录"}后可从所选固定版本创建自己的 Fork。` : registering ? "创建账户，保存和管理你的对话包。" : "登录后上传、下载和管理你的对话包。";
+  const next = state.authIntent?.next;
+  const after = registering ? "注册后" : "登录后";
+  let description = after + "可以管理提示词和对话包。";
+  if (downloading) description = `${after}将继续${transfer}「${state.authIntent.download.filename}」。公开内容可以直接阅读，内容导出需要账户。`;
+  if (next === "fork") description = after + "可从所选固定版本创建自己的 Fork。";
+  if (next === "prompt") description = after + "继续编辑提示词，保存后默认仅自己可见。";
+  if (next === "star") description = after + "将这条提示词加入收藏。";
+  $("auth-description").textContent = description;
   $("auth-submit").textContent = registering ? "创建账户" : "登录";
   $("login-tab").classList.toggle("active", !registering);
   $("register-tab").classList.toggle("active", registering);
@@ -782,7 +828,7 @@ async function submitAuth(event) {
       }
     }
     if (state.view === "prompts") await loadPrompts();
-    if (intent.next === "prompt") openPrompt(intent.promptContent);
+    if (intent.next === "prompt") openPrompt(intent.promptContent, intent.example);
     else if (intent.next === "upload") openUpload();
     else if (intent.next === "fork") openForkDialog(intent.fork);
     else if (!intent.next && !state.reader) {

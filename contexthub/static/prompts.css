@@ -1,26 +1,20 @@
 /* Prompt catalog and template reader share repository controls and colors. */
-#prompt-filters { display: flex; gap: 8px; }
-#prompt-search { flex: 1; min-width: 0; }
-#prompt-scope, #prompt-sort { width: auto; }
 .prompt-reader #repository-codex-action, .prompt-reader #repository-restore-action,
 .prompt-reader #copy-location-link { display: none; }
 .prompt-favorite[aria-pressed="true"] { background: #fff8c5; border-color: #d4a72c; color: #633c01; }
 .prompt-rank { color: #8250df; font-size: 12px; font-weight: 600; }
 #prompt-ranking { margin-bottom: 14px; }
 .prompt-card .prompt-owner { flex: 1; min-width: 0; }
-.prompt-summary, .prompt-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.prompt-summary { margin: 26px 0 14px; }
-.prompt-summary .count-label { margin-left: 6px; }
-.prompt-row { justify-content: space-between; }
+.prompt-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 #prompt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,350px),1fr)); gap: 16px; }
 #prompt-list .empty-state { grid-column: 1/-1; }
-.prompt-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; overflow-wrap: anywhere; }
-.prompt-card:hover { border-color: #8c959f; }
+.prompt-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; min-width: 0; overflow-wrap: anywhere; }
 .prompt-card .card-title { font-size: 18px; text-align: left; line-height: 1.4; overflow-wrap: anywhere; }
 .prompt-card .prompt-row:last-child { margin-top: auto; padding-top: 6px; }
 .prompt-card .subtle, .prompt-owner { font-size: 12px; color: var(--muted); }
 .prompt-description, .prompt-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); margin: 0; font-size: 13px; }
-.prompt-excerpt { -webkit-line-clamp: 3; background: #f6f8fa; border-radius: 6px; padding: 0 12px; border-block: 10px solid #f6f8fa; color: var(--ink); font: 13px/1.7 ui-monospace,Consolas,monospace; white-space: pre-wrap; }
+.prompt-excerpt mark { color: var(--accent-hover); background: #e7e6ff; border-radius: 4px; }
+.prompt-excerpt { min-height: 86px; -webkit-line-clamp: 3; background: var(--surface-subtle); border-radius: 6px; padding: 0 12px; border-block: 10px solid var(--surface-subtle); color: var(--ink); font: 13px/1.7 ui-monospace,Consolas,"Microsoft YaHei",monospace; white-space: pre-wrap; }
 button.platform-badge { border: 0; cursor: pointer; }
 button.platform-badge:hover { color: #fff; background: var(--blue); }
 #prompt-dialog { width: 660px; }
@@ -37,24 +31,34 @@ button.platform-badge:hover { color: #fff; background: var(--blue); }
 .prompt-reader .diff-sides pre { font-size: 13px; color: var(--ink); }
 .prompt-reader .diff-role { display: none; }
 .prompt-reader .repository-columns, .prompt-reader .reader-layout { display: block; min-height: 0; }
-.prompt-reader .repository-columns { max-width: 1080px; margin-inline: auto; }
+main:has(#reader-view.prompt-reader:not([hidden])) { max-width: calc(var(--content-width) + 2 * var(--gutter)); }
 .prompt-reader .version-toolbar { justify-content: space-between; }
 .prompt-reader .version-choice { flex: 1 1 310px; }
-.prompt-reader .reader-layout { border: 1px solid var(--line); border-radius: 8px; }
+.prompt-reader .reader-layout { overflow: clip; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.prompt-preview .prompt-row:last-child { justify-content: flex-end; gap: 8px; }
+.prompt-preview .field-help { margin-right: auto; }
+.prompt-preview .field-help:empty { display: none; }
+@media (min-width: 851px) {
+  #prompt-workbench:has(.prompt-inputs) { display: grid; grid-template-columns: 2fr 3fr; align-items: start; gap: 28px; }
+  .prompt-inputs, .prompt-preview { min-width: 0; }
+  .prompt-inputs .prompt-variables { margin-bottom: 0; }
+  .prompt-inputs + .prompt-preview { position: sticky; top: 18px; }
+  .prompt-inputs + .prompt-preview .prompt-output { min-height: 193px; }
+}
 #prompt-workbench { padding: 22px; overflow-wrap: anywhere; }
 #prompt-workbench .subtle { margin-top: 6px; }
 #prompt-workbench .field-help { margin: 0; }
 .prompt-variables { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 0 16px; margin-bottom: 18px; }
 .prompt-variables label { display: block; min-width: 0; }
 .prompt-variables textarea { margin-top: 6px; font-weight: 400; display: block; }
-.prompt-output { background: #f6f8fa; padding: 16px; margin: 14px 0; color: var(--ink); border-radius: 6px; font: 14px/1.8 ui-monospace,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 54vh; overflow-y: auto; }
+.prompt-output { background: var(--surface-subtle); padding: 16px; margin: 14px 0; color: var(--ink); border-radius: 6px; font: 14px/1.8 ui-monospace,Consolas,"Microsoft YaHei",monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 54vh; overflow-y: auto; }
 @media (max-width: 750px) {
   .global-header { flex-wrap: wrap; }
   .global-header .nav-list { order: 3; width: 100%; }
   #prompt-workbench, .prompt-card { padding: 16px; }
-  #prompt-filters { flex-wrap: wrap; }
-  #prompt-search { flex-basis: 100%; }
-  #prompt-scope, #prompt-sort { flex: 1; min-width: 0; }
+  .prompt-preview .field-help { flex-basis: 100%; }
+  .prompt-preview .prompt-row:last-child .button { flex: 1; min-height: 38px; }
+  .prompt-reader .version-actions .button { min-height: 34px; }
 }
 
 #evaluation-dialog { width: 960px; font-size: 13px; overflow-wrap: anywhere; }
@@ -64,7 +68,7 @@ button.platform-badge:hover { color: #fff; background: var(--blue); }
 #evaluation-dialog .text-input { display: block; margin-top: 6px; resize: vertical; }
 #eval-models, .eval-rules { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-bottom: 16px; }
 #eval-models { margin-top: 16px; }
-.eval-side { padding: 4px 16px 16px; background: #f6f8fa; border: 1px solid var(--line); border-radius: 8px; }
+.eval-side { padding: 4px 16px 16px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; }
 .eval-result, #eval-status { margin-top: 12px; color: var(--muted); }
 #eval-status { color: var(--blue); }
 @media (max-width: 640px) { #eval-models, .eval-rules { grid-template-columns: minmax(0,1fr); gap: 8px; } }

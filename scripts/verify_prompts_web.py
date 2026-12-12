@@ -9,7 +9,7 @@ import tempfile
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from contexthub.package import build_package
-from scripts.verify_web import service, register, upload, CONVERSATION, CONTENT
+from scripts.verify_web import service, upload, CONVERSATION, CONTENT
 from scripts.verify_versions_web import api, preview, save, version_ids
 from playwright.sync_api import sync_playwright, expect
 
@@ -24,8 +24,22 @@ def main():
             page = browser.new_page(permissions=['clipboard-read', 'clipboard-write'])
             page.set_default_timeout(12000)
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto(url)
-            register(page, 'alice')
+            page.goto(url + '/?view=prompts')
+            expect(page.locator('.starter-card')).to_have_count(3)
+            for width in (320, 390, 768, 1280):
+                page.set_viewport_size({'width': width, 'height': 800})
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.click('[data-starter="review"]')
+            expect(page.locator('#auth-dialog')).to_be_visible()
+            page.click('#register-tab')
+            page.fill('#username', 'alice')
+            page.fill('#password', 'synthetic-password-123')
+            page.click('#auth-submit')
+            expect(page.locator('#prompt-title')).to_have_value('审查代码变更')
+            expect(page.locator('#prompt-content')).to_have_value(re.compile('.*审查.*'))
+            page.click('[data-close="prompt-dialog"]')
+            page.click('[data-view="library"]')
+            expect(page.locator('#package-count')).to_have_text('0')
             page.click('#new-prompt-home')
             page.click('[data-example="review"]')
             expect(page.locator('#prompt-content')).to_have_value(re.compile('.*审查.*'))
@@ -39,6 +53,7 @@ def main():
             path = '/api/packages/' + ident
             inputs = page.locator('.prompt-variables textarea')
             expect(inputs).to_have_count(2)
+            assert page.locator('.prompt-preview').bounding_box()['x'] > inputs.first.bounding_box()['x']
             inputs.first.fill('Python')
             expect(page.locator('#copy-prompt')).to_be_disabled()
             value = 'print("<script>$& {{语言}}</script>")'
